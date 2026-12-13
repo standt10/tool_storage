@@ -1,0 +1,260 @@
+:root {
+      color-scheme: light;
+      --page: #f5f7fb;
+      --panel: #ffffff;
+      --ink: #1f2937;
+      --muted: #6b7280;
+      --line: #e5e7eb;
+      --gray: #d1d5db;
+      --yellow: #facc15;
+      --green: #86efac;
+      --blue: #2563eb;
+      --shadow: 0 8px 28px rgba(31, 41, 55, 0.07);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--page);
+      color: var(--ink);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    button, input { font: inherit; }
+
+    .app {
+      width: min(100% - 28px, 900px);
+      margin: 0 auto;
+      padding: 28px 0 48px;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(1.55rem, 4vw, 2rem);
+      letter-spacing: 0.02em;
+    }
+
+    .settings-button, .primary-button, .secondary-button {
+      border: 0;
+      border-radius: 12px;
+      cursor: pointer;
+      font-weight: 650;
+      transition: transform 0.08s ease, filter 0.15s ease;
+    }
+
+    .settings-button:active, .primary-button:active, .secondary-button:active,
+    .number-button:active { transform: scale(0.97); }
+
+    .settings-button {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 11px 15px;
+      color: #374151;
+      background: #fff;
+      border: 1px solid var(--line);
+      box-shadow: 0 2px 8px rgba(31, 41, 55, 0.04);
+      white-space: nowrap;
+    }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid #edf0f4;
+      border-radius: 20px;
+      padding: clamp(16px, 3vw, 26px);
+      box-shadow: var(--shadow);
+    }
+
+    .summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+
+    .summary-main {
+      font-size: 1.15rem;
+      font-weight: 750;
+    }
+
+    .summary-detail {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 14px;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .summary-detail span { white-space: nowrap; }
+
+    .progress-track {
+      width: 100%;
+      height: 9px;
+      overflow: hidden;
+      margin-bottom: 24px;
+      background: #edf0f4;
+      border-radius: 999px;
+    }
+
+    .progress-fill {
+      width: 0%;
+      height: 100%;
+      background: var(--yellow);
+      border-radius: inherit;
+      transition: width 0.2s ease;
+    }
+
+    .voice-controls {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin: 0 0 20px;
+    }
+
+    .voice-button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      min-height: 48px;
+      padding: 11px 18px;
+      border: 0;
+      border-radius: 12px;
+      color: #fff;
+      background: var(--blue);
+      font-weight: 750;
+      cursor: pointer;
+      transition: transform 0.08s ease, filter 0.15s ease, background 0.15s ease;
+    }
+
+    .voice-button:active { transform: scale(0.97); }
+    .voice-button.is-listening { background: #dc2626; }
+    .voice-button:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    .voice-status {
+      flex: 1;
+      min-width: min(100%, 260px);
+      color: var(--muted);
+      font-size: 0.88rem;
+      line-height: 1.6;
+    }
+
+    .number-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .number-button {
+      min-height: 76px;
+      border: 2px solid transparent;
+      border-radius: 15px;
+      color: #20252d;
+      background: var(--gray);
+      font-size: clamp(1.35rem, 4vw, 1.75rem);
+      font-weight: 800;
+      cursor: pointer;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      transition: transform 0.08s ease, border-color 0.12s ease;
+    }
+
+    .number-button.status-○ { background: var(--yellow); }
+    .number-button.status-× { background: var(--gray); }
+    .number-button.status-△ { background: var(--green); }
+
+    .number-button:focus-visible, button:focus-visible, input:focus-visible {
+      outline: 3px solid rgba(37, 99, 235, 0.45);
+      outline-offset: 3px;
+    }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px 20px;
+      margin-top: 22px;
+      padding-top: 18px;
+      border-top: 1px solid var(--line);
+      color: #4b5563;
+      font-size: 0.88rem;
+    }
+
+    .legend-item { display: inline-flex; align-items: center; gap: 7px; }
+    .swatch { width: 17px; height: 17px; border-radius: 5px; border: 1px solid rgba(0,0,0,0.06); }
+    .swatch.yellow { background: var(--yellow); }
+    .swatch.gray { background: var(--gray); }
+    .swatch.green { background: var(--green); }
+
+    .help {
+      margin: 17px 2px 0;
+      color: var(--muted);
+      font-size: 0.85rem;
+      line-height: 1.7;
+    }
+
+    dialog {
+      width: min( calc(100% - 32px), 420px );
+      border: 0;
+      border-radius: 18px;
+      padding: 0;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.22);
+    }
+
+    dialog::backdrop { background: rgba(17, 24, 39, 0.42); }
+
+    .dialog-content { padding: 24px; }
+    .dialog-content h2 { margin: 0 0 8px; font-size: 1.3rem; }
+    .dialog-description { margin: 0 0 20px; color: var(--muted); font-size: 0.9rem; line-height: 1.6; }
+    .field-label { display: block; margin-bottom: 8px; font-weight: 700; }
+    .number-input {
+      width: 100%;
+      padding: 12px 14px;
+      border: 1px solid #cfd5df;
+      border-radius: 10px;
+      background: #fff;
+      font-size: 1.1rem;
+    }
+    .input-note { margin: 8px 0 0; color: var(--muted); font-size: 0.82rem; }
+    .dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 24px; }
+    .primary-button, .secondary-button { padding: 11px 17px; }
+    .primary-button { color: #fff; background: var(--blue); }
+    .secondary-button { color: #374151; background: #eef0f4; }
+    .primary-button:hover, .secondary-button:hover, .settings-button:hover { filter: brightness(0.97); }
+
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 22px;
+      z-index: 5;
+      transform: translate(-50%, 20px);
+      padding: 10px 16px;
+      color: #fff;
+      background: #263244;
+      border-radius: 999px;
+      font-size: 0.9rem;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.18s ease, transform 0.18s ease;
+    }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+    @media (max-width: 520px) {
+      .app { width: min(100% - 20px, 900px); padding-top: 18px; }
+      .number-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; }
+      .number-button { min-height: 66px; border-radius: 12px; }
+      .panel { border-radius: 16px; }
+      .summary { align-items: flex-start; flex-direction: column; gap: 8px; }
+    }

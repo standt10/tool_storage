@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#f6f7fb">
+  <title>提出物チェック</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <main class="app">
+    <header class="topbar">
+      <h1>提出物チェック</h1>
+      <button class="settings-button" id="openSettings" type="button" aria-label="設定を開く">
+        <span aria-hidden="true">⚙</span> 設定
+      </button>
+    </header>
+
+    <section class="panel" aria-label="提出状況">
+      <div class="summary">
+        <div class="summary-main" id="submittedCount">提出 0 / 25人</div>
+        <div class="summary-detail" aria-live="polite">
+          <span id="completeCount">○ 0人</span>
+          <span id="otherCount">△ 0人</span>
+          <span id="notSubmittedCount">× 25人</span>
+        </div>
+      </div>
+      <div class="progress-track" aria-label="提出率">
+        <div class="progress-fill" id="progressFill"></div>
+      </div>
+
+      <div class="voice-controls">
+        <button class="voice-button" id="voiceButton" type="button">
+          <span aria-hidden="true">🎙</span>
+          <span id="voiceButtonText">音声入力を開始</span>
+        </button>
+        <div class="voice-status" id="voiceStatus" role="status" aria-live="polite">
+          1〜40の番号を1つずつ読み上げてください。番号と番号の間を0.7〜1秒ほど空けると、別々に認識しやすくなります。「番」は不要です。
+        </div>
+      </div>
+
+      <div class="number-grid" id="numberGrid" aria-label="出席番号"></div>
+
+      <div class="legend" aria-label="色の意味">
+        <span class="legend-item"><span class="swatch yellow"></span> ○ 提出済み</span>
+        <span class="legend-item"><span class="swatch gray"></span> × 未提出</span>
+        <span class="legend-item"><span class="swatch green"></span> △ その他</span>
+      </div>
+    </section>
+
+    <p class="help">シングルクリック：灰色 ⇄ 黄色　 ダブルクリック：灰色 ⇄ 緑色</p>
+  </main>
+
+  <dialog id="settingsDialog" aria-labelledby="settingsTitle">
+    <form class="dialog-content" id="settingsForm">
+      <h2 id="settingsTitle">設定</h2>
+      <p class="dialog-description">学級の人数を設定します。保存した人数は、次回アプリを開いたときも引き継がれます。</p>
+      <label class="field-label" for="classSizeInput">学級の人数</label>
+      <input class="number-input" id="classSizeInput" name="classSize" type="number" min="1" max="40" step="1" required>
+      <p class="input-note">1〜40人で設定できます。</p>
+      <div class="dialog-actions">
+        <button class="secondary-button" id="cancelSettings" type="button">キャンセル</button>
+        <button class="primary-button" type="submit">保存する</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="js/main.js" defer></script>
+</body>
+</html>
