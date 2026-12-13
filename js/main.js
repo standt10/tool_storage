@@ -7,21 +7,24 @@
         "SimpleTimer/index.html",
         "CalcCard/index.html",
         "Multiplication-App/index.html",
-        "SimulatorDivisionCalcByWritten/index.html"
+        "SimulatorDivisionCalcByWritten/index.html",
+        "SubmissionCheck/index.html"
     ];
 
     const aText = [
         "タイマー",
         "けいさんカード",
         "かけ算カード",
-        "わり算の筆算"
+        "わり算の筆算",
+        "提出物チェック"
     ];
 
     const aClass = [
         "aWhite",
         "aBlack",
         "aWhite",
-        "aBlack"
+        "aBlack",
+        "aWhite"
     ];
 
     // ボタン生成
