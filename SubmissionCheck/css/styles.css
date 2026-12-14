@@ -258,3 +258,181 @@
       .panel { border-radius: 16px; }
       .summary { align-items: flex-start; flex-direction: column; gap: 8px; }
     }
+
+
+/* 画面内に番号ボタンを収めるレイアウト（5列固定） */
+html, body {
+  height: 100%;
+}
+
+body {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.app {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(6px, 1vh, 12px);
+  padding: clamp(8px, 1.2vh, 14px) 0;
+  overflow: hidden;
+}
+
+.topbar {
+  flex: 0 0 auto;
+  margin-bottom: 0;
+}
+
+.topbar h1 {
+  font-size: clamp(1.2rem, 3.2vh, 2rem);
+}
+
+.panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: clamp(9px, 1.5vh, 20px);
+}
+
+.summary {
+  flex: 0 0 auto;
+  margin-bottom: clamp(5px, 0.8vh, 10px);
+  gap: 8px;
+}
+
+.summary-main {
+  font-size: clamp(0.95rem, 2.1vh, 1.15rem);
+}
+
+.summary-detail {
+  font-size: clamp(0.72rem, 1.6vh, 0.9rem);
+  gap: 6px 12px;
+}
+
+.progress-track {
+  flex: 0 0 7px;
+  height: 7px;
+  margin-bottom: clamp(7px, 1vh, 13px);
+}
+
+.voice-controls {
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  gap: 9px;
+  margin: 0 0 clamp(7px, 1vh, 13px);
+}
+
+.voice-button {
+  flex: 0 0 auto;
+  min-height: clamp(37px, 5.4vh, 48px);
+  padding: 7px clamp(10px, 1.5vw, 18px);
+  white-space: nowrap;
+  font-size: clamp(0.78rem, 1.7vh, 1rem);
+}
+
+.voice-status {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-height: 2.8em;
+  overflow: hidden;
+  font-size: clamp(0.68rem, 1.45vh, 0.88rem);
+  line-height: 1.35;
+}
+
+.number-grid {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-rows: repeat(var(--grid-rows, 5), minmax(0, 1fr));
+  gap: clamp(3px, 0.65vh, 8px);
+  overflow: hidden;
+}
+
+.number-button {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 0 2px;
+  border-radius: clamp(6px, 1vh, 15px);
+  font-size: clamp(0.82rem, 2.1vh, 1.75rem);
+  line-height: 1;
+}
+
+.legend {
+  flex: 0 0 auto;
+  gap: 6px 14px;
+  margin-top: clamp(6px, 0.9vh, 12px);
+  padding-top: clamp(6px, 0.8vh, 11px);
+  font-size: clamp(0.68rem, 1.45vh, 0.88rem);
+}
+
+.swatch {
+  width: clamp(12px, 1.9vh, 17px);
+  height: clamp(12px, 1.9vh, 17px);
+}
+
+.help {
+  flex: 0 0 auto;
+  margin: 0 2px;
+  font-size: clamp(0.65rem, 1.35vh, 0.85rem);
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 小さい画面でも5列を維持し、ボタンの高さを画面に合わせて縮めます。 */
+@media (max-width: 520px) {
+  .app {
+    width: min(100% - 12px, 900px);
+    padding-top: 6px;
+    padding-bottom: 6px;
+    gap: 6px;
+  }
+
+  .number-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 4px;
+  }
+
+  .number-button {
+    min-height: 0;
+    border-radius: 8px;
+    font-size: clamp(0.78rem, 3.2vw, 1.25rem);
+  }
+
+  .voice-controls {
+    gap: 6px;
+  }
+
+  .voice-button {
+    padding-inline: 9px;
+  }
+
+  .voice-status {
+    font-size: 0.68rem;
+  }
+
+  .summary {
+    flex-direction: row;
+    align-items: center;
+  }
+}
+
+/* 高さがかなり小さいウィンドウでは、見出しや余白をさらに縮めます。 */
+@media (max-height: 700px) {
+  .topbar { margin-bottom: 0; }
+  .panel { padding-top: 7px; padding-bottom: 7px; }
+  .progress-track { margin-bottom: 6px; }
+  .voice-controls { margin-bottom: 6px; }
+  .legend { margin-top: 5px; padding-top: 5px; }
+  .help { font-size: 0.65rem; }
+}
