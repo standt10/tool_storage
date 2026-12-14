@@ -4,7 +4,7 @@
 const STORAGE_KEY = "submissionCheckerSettings_v1";
 const DEFAULT_CLASS_SIZE = 25;
 const MIN_CLASS_SIZE = 1;
-const MAX_CLASS_SIZE = 40;
+const MAX_CLASS_SIZE = 45;
 
 const numberGrid = document.getElementById("numberGrid");
 const submittedCount = document.getElementById("submittedCount");
@@ -24,15 +24,20 @@ let classSize = loadClassSize();
 let statuses = Array(classSize + 1).fill("×");
 const clickStartStatuses = new Map();
 let toastTimer = null;
+
+// 音声認識は「1発話＝1セッション」。前の発話の認識結果を次へ持ち越しません。
 let recognition = null;
-let isListening = false; // 音声入力モードが有効か
-let recognitionRunning = false; // ブラウザーの認識処理が実行中か
-let pauseRestartTimer = null;
-const RESTART_DELAY_MS = 100;
-let lastSpeechError = "";
-let userStoppedRecognition = false;
+let isListening = false;
+let recognitionRunning = false;
+let restartTimer = null;
 let activeSessionId = 0;
+let userStoppedRecognition = false;
+let fatalSpeechError = "";
+let consecutiveNetworkErrors = 0;
 let lastRecognitionMessage = "";
+const RESTART_DELAY_MS = 0; // 認識終了後、余分な待ち時間を入れず次の聞き取りを開始
+const INVALID_STATE_RETRY_DELAY_MS = 60; // Chromeがまだ切替中の場合だけ短く再試行
+const MAX_NETWORK_RETRIES = 3;
 
 function loadClassSize() {
   try {
@@ -58,6 +63,7 @@ function saveClassSize(value) {
 
 function renderButtons() {
   numberGrid.replaceChildren();
+  numberGrid.style.setProperty("--grid-rows", String(Math.ceil(classSize / 5)));
   for (let number = 1; number <= classSize; number += 1) {
     const button = document.createElement("button");
     button.type = "button";
@@ -86,7 +92,7 @@ function statusLabel(status) {
 }
 
 function handleNumberClick(event, number, button) {
-  // 手動操作が行われた番号は、仮認識の取り消し対象から外します。
+  // シングルクリックは灰色⇄黄色、ダブルクリックは灰色⇄緑色。
   const clickCount = event.detail;
   if (clickCount <= 1 || clickCount % 2 === 1) {
     clickStartStatuses.set(number, statuses[number]);
@@ -127,23 +133,20 @@ function updateSummary() {
   progressFill.parentElement.setAttribute("aria-valuemax", "100");
 }
 
-// 音声認識のエラーを、画面上で原因別に確認できるようにします。
 function speechErrorMessage(error) {
   const messages = {
-    "not-allowed": "マイクの使用が拒否されました。Chromeのアドレスバー左側のサイト設定で、マイクを「許可」にしてください。",
-    "service-not-allowed": "音声認識サービスが許可されていません。Chromeの設定や組織のネットワーク制限を確認してください。",
+    "not-allowed": "マイクの使用が拒否されました。Chromeのサイト設定でマイクを許可してください。",
+    "service-not-allowed": "音声認識サービスが許可されていません。Chromeの設定やネットワーク制限を確認してください。",
     "audio-capture": "マイクが見つからないか、他のアプリが使用中です。Windowsの入力デバイスを確認してください。",
-    "network": "音声認識サービスに接続できません。インターネット接続や校内ネットワークの制限を確認してください。",
-    "no-speech": "音声を検出できませんでした。マイクに近づいて、もう一度お試しください。",
+    "network": "音声認識サービスに接続できません。インターネット接続を確認してください。",
+    "no-speech": "声を検出できませんでした。結果をリセットして、次の番号を待っています。",
     "language-not-supported": "日本語の音声認識が利用できません。",
-    "phrases-not-supported": "この音声認識サービスは文脈ヒントに対応していません。最新版のmain.jsに置き換えて再読み込みしてください。",
-    "aborted": "音声入力を停止しました。"
+    "phrases-not-supported": "この音声認識サービスは文脈ヒントに対応していません。",
+    "aborted": "音声認識を終了しました。"
   };
   return messages[error] || `音声認識エラー：${error}`;
 }
 
-// 文脈ヒントは使用せず、発話ごとに新しい認識セッションを作ります。
-// onspeechendでstop()を呼び、前の番号と次の番号が同じ認識結果に連結されるのを防ぎます。
 function initializeSpeechRecognition() {
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SpeechRecognition) {
@@ -161,57 +164,23 @@ function initializeSpeechRecognition() {
     isListening = false;
     recognitionRunning = false;
     recognition = null;
-    // 終了済みセッションから遅れて届くイベントを無効化します。
-    activeSessionId += 1;
-    if (pauseRestartTimer !== null) {
-      window.clearTimeout(pauseRestartTimer);
-      pauseRestartTimer = null;
+    activeSessionId += 1; // 古いセッションから遅れて届くイベントを無効化
+    if (restartTimer !== null) {
+      window.clearTimeout(restartTimer);
+      restartTimer = null;
     }
     setListeningUi(false);
     if (message) voiceStatus.textContent = message;
   }
 
-  function isTimeLikeTranscript(transcript) {
-    const text = transcript.normalize("NFKC").replace(/[\s　]/g, "");
-    // 「18時」のように末尾だけ「時」が付いた候補も、数字の誤認識として正規化します。
-    // 「18時25分」「18時25」も後段で18・25の番号列として取り出します。
-    return /時/.test(text);
-  }
-
-  function formatAttendanceTranscript(chosen) {
-    // Chromeが「18時」「18時25分」と返しても、画面には番号だけを表示します。
-    // 番号として確定できない候補だけ、原因確認のため元の認識文字列を表示します。
-    if (chosen?.valid?.length) return chosen.valid.join("、");
-    return chosen?.transcript || "（認識結果なし）";
-  }
-
-  function chooseAttendanceNumbers(result) {
-    let best = null;
-    let bestScore = Number.NEGATIVE_INFINITY;
-
-    for (let index = 0; index < result.length; index += 1) {
-      const alternative = result[index];
-      const transcript = (alternative?.transcript || "").trim();
-      if (!transcript) continue;
-
-      const timeLike = isTimeLikeTranscript(transcript);
-      // 「18時25」「18時25分」のような誤変換は、番号2つの区切りとして扱います。
-      const parsed = timeLike
-        ? extractNumbersFromTimeLikeTranscript(transcript)
-        : extractAttendanceNumbers(transcript);
-      const valid = parsed.filter((number) => Number.isInteger(number) && number >= 1 && number <= classSize);
-      const invalidCount = parsed.length - valid.length;
-      const confidence = Number(alternative.confidence) || 0;
-      // 時刻表記でも1〜40の2つの番号に分解できた候補は、捨てずに評価します。
-      const score = valid.length * 100 - invalidCount * 40 - (timeLike && parsed.length === 0 ? 500 : 0) + confidence * 10;
-
-      if (score > bestScore) {
-        bestScore = score;
-        best = { transcript, parsed, valid, timeLike };
+  function scheduleNextSession(delayMs = RESTART_DELAY_MS) {
+    if (!isListening || userStoppedRecognition || restartTimer !== null) return;
+    restartTimer = window.setTimeout(() => {
+      restartTimer = null;
+      if (isListening && !userStoppedRecognition && !recognitionRunning) {
+        startRecognitionSession();
       }
-    }
-
-    return best;
+    }, delayMs);
   }
 
   function startRecognitionSession() {
@@ -227,102 +196,34 @@ function initializeSpeechRecognition() {
     }
 
     const sessionId = ++activeSessionId;
-    let stopRequestedForUtterance = false;
-    let receivedFinalInSession = false;
-    let appliedInSession = new Set();
+    let stopRequested = false;
+    let finalResultReceived = false;
+    let sessionError = "";
+    let processedFinalIndexes = new Set();
 
-    // 確定結果を待つ間、短時間安定した途中結果を先に黄色へ反映します。
-    // 最終結果が異なれば、このセッションで仮反映した番号だけを戻します。
-    const INTERIM_STABLE_MS = 90;
-    let interimCommitTimer = null;
-    let interimCandidateNumber = null;
-    let provisionalNumber = null;
-    let provisionalPreviousStatus = null;
-
-    function clearInterimCommitTimer() {
-      if (interimCommitTimer !== null) {
-        window.clearTimeout(interimCommitTimer);
-        interimCommitTimer = null;
+    function stopThisSession() {
+      if (stopRequested || sessionId !== activeSessionId) return;
+      stopRequested = true;
+      try {
+        session.stop();
+      } catch (error) {
+        if (error.name !== "InvalidStateError") console.warn("SpeechRecognition.stop() failed:", error);
       }
-    }
-
-    function refreshNumber(number) {
-      const button = numberGrid.querySelector(`[data-number="${number}"]`);
-      if (button) updateButton(button, number);
-      updateSummary();
-    }
-
-    function rollbackProvisionalNumber() {
-      if (provisionalNumber === null) return;
-      const number = provisionalNumber;
-      // 仮反映後に手動操作されていた場合は、その操作を上書きしません。
-      if (statuses[number] === "○") {
-        statuses[number] = provisionalPreviousStatus;
-        refreshNumber(number);
-      }
-      provisionalNumber = null;
-      provisionalPreviousStatus = null;
-    }
-
-    function commitProvisionalNumber() {
-      provisionalNumber = null;
-      provisionalPreviousStatus = null;
-    }
-
-    function applyProvisionalNumber(number) {
-      if (!Number.isInteger(number) || number < 1 || number > classSize) return;
-      if (provisionalNumber === number) return;
-      if (provisionalNumber !== null) rollbackProvisionalNumber();
-
-      provisionalNumber = number;
-      provisionalPreviousStatus = statuses[number];
-      statuses[number] = "○";
-      refreshNumber(number);
-      voiceStatus.textContent = `${number}番を先に反映しました。確認中…`;
-    }
-
-    function scheduleInterimNumber(result) {
-      const candidate = chooseAttendanceNumbers(result);
-      // 途中結果が「単独の番号」として読めるときだけ先行反映します。
-      if (!candidate || candidate.valid.length !== 1) {
-        clearInterimCommitTimer();
-        interimCandidateNumber = null;
-        return;
-      }
-
-      const number = candidate.valid[0];
-      if (interimCandidateNumber === number || provisionalNumber === number) return;
-
-      clearInterimCommitTimer();
-      interimCandidateNumber = number;
-      interimCommitTimer = window.setTimeout(() => {
-        interimCommitTimer = null;
-        if (sessionId !== activeSessionId || !isListening || userStoppedRecognition) return;
-        if (interimCandidateNumber !== number) return;
-        applyProvisionalNumber(number);
-      }, INTERIM_STABLE_MS);
     }
 
     recognition = session;
     session.lang = "ja-JP";
     session.continuous = false;
-    session.interimResults = true;
-    session.maxAlternatives = 8;
+    session.interimResults = true; // 途中経過は表示だけに使い、色は確定結果で変更
+    session.maxAlternatives = 5;
 
     session.onstart = () => {
       if (sessionId !== activeSessionId) return;
       recognitionRunning = true;
-      lastSpeechError = "";
       setListeningUi(true);
       voiceStatus.textContent = lastRecognitionMessage
-        ? `${lastRecognitionMessage} 次の番号をどうぞ。`
-        : `聞き取り中です。1〜${classSize}の番号を1つずつ読み上げてください。番号の間を少し空けてください。`;
-    };
-
-    session.onaudiostart = () => {
-      if (sessionId !== activeSessionId) return;
-      // 音声取得開始。認識結果がまだない場合だけ案内を更新します。
-      if (!lastRecognitionMessage) voiceStatus.textContent = "マイクから音声を受け取っています…";
+        ? `${lastRecognitionMessage} 次の番号を待っています。`
+        : `聞き取り中です。1〜${classSize}の番号を1つずつ読み上げてください。番号の間を少し空けてください。「番」は不要です。`;
     };
 
     session.onspeechstart = () => {
@@ -333,173 +234,139 @@ function initializeSpeechRecognition() {
     session.onresult = (event) => {
       if (sessionId !== activeSessionId) return;
 
-      const finalNumbers = [];
-      const transcriptMessages = [];
-      const rejectedMessages = [];
-      let hasFinalResult = false;
+      const foundNumbers = [];
+      const rejected = [];
 
       for (let index = event.resultIndex; index < event.results.length; index += 1) {
         const result = event.results[index];
         if (!result || result.length === 0) continue;
 
         if (!result.isFinal) {
-          const interim = (result[0]?.transcript || "").trim();
-          if (interim) {
-            const interimChoice = chooseAttendanceNumbers(result);
-            if (interimChoice?.valid?.length) {
-              voiceStatus.textContent = `聞き取り中：「${interimChoice.valid.join("、")}」`;
-            } else {
-              voiceStatus.textContent = "聞き取り中（1〜40の番号を判定しています）";
-            }
-            scheduleInterimNumber(result);
+          const interimText = result[0]?.transcript?.trim();
+          if (interimText) {
+            const interimNumbers = extractAttendanceNumbers(interimText);
+            voiceStatus.textContent = interimNumbers.length
+              ? `聞き取り中：「${interimNumbers.join("、")}」`
+              : "聞き取り中（1〜45の番号を判定しています）";
           }
           continue;
         }
 
-        hasFinalResult = true;
-        receivedFinalInSession = true;
-        clearInterimCommitTimer();
-        interimCandidateNumber = null;
+        if (processedFinalIndexes.has(index)) continue;
+        processedFinalIndexes.add(index);
+        finalResultReceived = true;
+
         const chosen = chooseAttendanceNumbers(result);
-
         if (!chosen || chosen.valid.length === 0) {
-          // 最終結果が番号として確定しなかった場合、仮反映だけを取り消します。
-          rollbackProvisionalNumber();
           const raw = chosen?.transcript || result[0]?.transcript || "（認識結果なし）";
-          const reason = chosen?.timeLike
-            ? `番号として確定できませんでした：「${raw}」`
-            : `番号として処理できませんでした：「${raw}」`;
-          rejectedMessages.push(reason);
+          rejected.push(`番号を認識できませんでした：「${raw}」`);
           continue;
         }
 
-        // 最終結果に仮反映番号が含まれていれば確定。異なる番号なら仮反映だけ戻します。
-        if (provisionalNumber !== null) {
-          if (chosen.valid.includes(provisionalNumber)) commitProvisionalNumber();
-          else rollbackProvisionalNumber();
-        }
-
-        transcriptMessages.push(formatAttendanceTranscript(chosen));
-        for (const number of chosen.valid) {
-          if (!appliedInSession.has(number)) {
-            statuses[number] = "○";
-            appliedInSession.add(number);
-            finalNumbers.push(number);
-          }
-        }
+        for (const number of chosen.valid) foundNumbers.push(number);
       }
 
-      if (hasFinalResult) {
-        // 確定した番号は通常の状態として保存し、後続の認識結果から戻さない。
-        for (const number of finalNumbers) {
+      if (foundNumbers.length > 0) {
+        const uniqueNumbers = [...new Set(foundNumbers)];
+        for (const number of uniqueNumbers) {
+          // 音声入力は常に黄色にする。いったん黄色になった番号は、後続セッションで戻さない。
+          statuses[number] = "○";
           const button = numberGrid.querySelector(`[data-number="${number}"]`);
           if (button) updateButton(button, number);
         }
         updateSummary();
-
-        if (finalNumbers.length > 0) {
-          const unique = [...new Set(finalNumbers)];
-          lastRecognitionMessage = `聞き取り：「${transcriptMessages.join(" / ")}」／${unique.join("、")}番を黄色にしました。`;
-          voiceStatus.textContent = `${lastRecognitionMessage} 次の番号をどうぞ。`;
-        } else if (rejectedMessages.length > 0) {
-          lastRecognitionMessage = rejectedMessages.join(" / ");
-          voiceStatus.textContent = `${lastRecognitionMessage} 次の番号を少し間を空けて読み上げてください。`;
-        }
-
-        // 最終結果を受け取ったら、そのセッションを閉じて次の番号と分離します。
-        requestSessionStop();
+        consecutiveNetworkErrors = 0;
+        lastRecognitionMessage = `${uniqueNumbers.join("、")}番を黄色にしました。`;
+        voiceStatus.textContent = `${lastRecognitionMessage} 次の番号を待っています。`;
+      } else if (rejected.length > 0) {
+        // 数字がなかった発話は破棄。次の発話に文字列や数字を引き継がない。
+        lastRecognitionMessage = rejected.join(" / ");
+        voiceStatus.textContent = `${lastRecognitionMessage} 内容をリセットして、次の番号を待っています。`;
       }
+
+      // 確定結果を受け取ったら、この発話のセッションを閉じる。
+      if (finalResultReceived) stopThisSession();
     };
-
-    function requestSessionStop() {
-      if (stopRequestedForUtterance) return;
-      stopRequestedForUtterance = true;
-      if (sessionId !== activeSessionId) return;
-      try {
-        session.stop();
-      } catch (error) {
-        // すでに終了処理中なら無視します。onendで次のセッションへ進みます。
-        if (error.name !== "InvalidStateError") console.warn("SpeechRecognition.stop() failed:", error);
-      }
-    }
 
     session.onspeechend = () => {
       if (sessionId !== activeSessionId || !isListening || userStoppedRecognition) return;
-      // 発話終了を検出したら、90msの安定待ちを待たずに途中結果を先行反映します。
-      if (interimCommitTimer !== null && interimCandidateNumber !== null) {
-        clearInterimCommitTimer();
-        applyProvisionalNumber(interimCandidateNumber);
-      }
-      voiceStatus.textContent = provisionalNumber !== null
-        ? `${provisionalNumber}番を先に反映しました。認識を確定しています…`
-        : "発話の終わりを検出しました。番号を確定しています…";
-      // 発話終了を検出した時点で音声取得を止め、次の番号との連結を防ぎます。
-      requestSessionStop();
-    };
-
-    session.onsoundend = () => {
-      if (sessionId !== activeSessionId) return;
-      // onspeechend後のstop()を待ちます。
+      // 発話が切れた時点で音声取得を止める。確定結果が届いた後に色を変更する。
+      voiceStatus.textContent = "発話の終わりを検出しました。番号を確定しています…";
+      stopThisSession();
     };
 
     session.onnomatch = () => {
       if (sessionId !== activeSessionId) return;
-      voiceStatus.textContent = "声は検出しましたが、1〜40の番号として認識できませんでした。次の番号をどうぞ。";
+      sessionError = "no-match";
+      voiceStatus.textContent = "番号として認識できませんでした。結果をリセットして次の番号を待ちます。";
     };
 
     session.onerror = (event) => {
       if (sessionId !== activeSessionId) return;
       const error = event.error || "unknown";
-      if (error === "aborted" && (stopRequestedForUtterance || userStoppedRecognition)) return;
-      if (error === "no-speech" && isListening && !userStoppedRecognition) {
-        lastSpeechError = "";
+      if (error === "aborted" && (stopRequested || userStoppedRecognition)) return;
+
+      sessionError = error;
+      if (error === "no-speech") {
+        voiceStatus.textContent = "声を検出できませんでした。結果をリセットして次の番号を待っています。";
         return;
       }
-      lastSpeechError = error;
+      if (error === "network") {
+        consecutiveNetworkErrors += 1;
+        voiceStatus.textContent = `音声認識サービスとの接続に失敗しました（${consecutiveNetworkErrors}/${MAX_NETWORK_RETRIES}）。再接続します…`;
+        return;
+      }
+      if (["not-allowed", "service-not-allowed", "audio-capture", "language-not-supported", "phrases-not-supported"].includes(error)) {
+        fatalSpeechError = speechErrorMessage(error);
+        voiceStatus.textContent = fatalSpeechError;
+        return;
+      }
       voiceStatus.textContent = speechErrorMessage(error);
-      console.error("SpeechRecognition error:", error, event.message || "");
+      console.warn("SpeechRecognition error:", error, event.message || "");
     };
 
     session.onend = () => {
       if (sessionId !== activeSessionId) return;
       recognitionRunning = false;
-      clearInterimCommitTimer();
       if (recognition === session) recognition = null;
 
-      // 確定イベントが返らなかった場合でも、安定していた途中結果は残します。
-      // 次のセッションの結果で、この番号を取り消すことはありません。
-      if (provisionalNumber !== null) commitProvisionalNumber();
-
       if (!isListening || userStoppedRecognition) {
-        finishListening(lastSpeechError && lastSpeechError !== "aborted"
-          ? speechErrorMessage(lastSpeechError)
-          : "音声入力を停止しました。");
+        finishListening("音声入力を停止しました。");
         return;
       }
 
-      if (lastSpeechError && !["no-speech", "aborted"].includes(lastSpeechError)) {
-        finishListening(speechErrorMessage(lastSpeechError));
+      if (fatalSpeechError) {
+        finishListening(fatalSpeechError);
         return;
       }
 
-      if (pauseRestartTimer !== null) window.clearTimeout(pauseRestartTimer);
-      pauseRestartTimer = window.setTimeout(() => {
-        pauseRestartTimer = null;
-        if (isListening && !userStoppedRecognition && !recognitionRunning) {
-          startRecognitionSession();
-        }
-      }, RESTART_DELAY_MS);
-
-      if (!receivedFinalInSession && !lastRecognitionMessage) {
-        voiceStatus.textContent = "番号を確認できませんでした。次の番号を読み上げてください。";
+      if (consecutiveNetworkErrors >= MAX_NETWORK_RETRIES) {
+        finishListening("音声認識サービスに接続できませんでした。ネットワークを確認してから再試行してください。");
+        return;
       }
+
+      if (!finalResultReceived && sessionError !== "no-speech" && sessionError !== "no-match") {
+        voiceStatus.textContent = "認識結果を受け取れませんでした。内容をリセットして次の番号を待っています。";
+      } else if (!finalResultReceived && !sessionError) {
+        voiceStatus.textContent = "聞き取れませんでした。内容をリセットして次の番号を待っています。";
+      }
+
+      // 新しいSpeechRecognitionオブジェクトを作るため、前の発話の認識文字列は残らない。
+      scheduleNextSession();
     };
 
     try {
       session.start();
     } catch (error) {
-      finishListening(`音声認識を開始できませんでした（${error.name}）。少し待ってから再度押してください。`);
-      console.error("SpeechRecognition.start() failed:", error);
+      recognitionRunning = false;
+      if (recognition === session) recognition = null;
+      if (error.name === "InvalidStateError") {
+        voiceStatus.textContent = "音声認識を切り替えています。少し待ってください…";
+        scheduleNextSession(INVALID_STATE_RETRY_DELAY_MS);
+      } else {
+        finishListening(`音声認識を開始できませんでした（${error.name}）。`);
+        console.error("SpeechRecognition.start() failed:", error);
+      }
     }
   }
 
@@ -507,9 +374,9 @@ function initializeSpeechRecognition() {
     if (isListening) {
       isListening = false;
       userStoppedRecognition = true;
-      if (pauseRestartTimer !== null) {
-        window.clearTimeout(pauseRestartTimer);
-        pauseRestartTimer = null;
+      if (restartTimer !== null) {
+        window.clearTimeout(restartTimer);
+        restartTimer = null;
       }
       voiceStatus.textContent = "音声入力を停止しています…";
       if (recognition && recognitionRunning) {
@@ -531,121 +398,108 @@ function initializeSpeechRecognition() {
 
     isListening = true;
     userStoppedRecognition = false;
-    lastSpeechError = "";
+    fatalSpeechError = "";
+    consecutiveNetworkErrors = 0;
     lastRecognitionMessage = "";
-    if (pauseRestartTimer !== null) {
-      window.clearTimeout(pauseRestartTimer);
-      pauseRestartTimer = null;
+    if (restartTimer !== null) {
+      window.clearTimeout(restartTimer);
+      restartTimer = null;
     }
     setListeningUi(true);
-    voiceStatus.textContent = "音声認識を開始しています。1〜40の番号を1つずつ読み上げてください。";
+    voiceStatus.textContent = `音声認識を開始しています。1〜${classSize}の番号を1つずつ読み上げてください。`;
     startRecognitionSession();
   });
 }
 
+function chooseAttendanceNumbers(result) {
+  let best = null;
+  let bestScore = Number.NEGATIVE_INFINITY;
 
-function extractNumbersFromTimeLikeTranscript(transcript) {
-  const text = transcript.normalize("NFKC").replace(/[\s　]/g, "");
-  const match = text.match(/(\d{1,2}|[一二三四五六七八九十]{1,3})時(\d{1,2}|[一二三四五六七八九十]{1,3})(?:分)?(?!\d)/);
-  if (match) {
-    const left = /^\d+$/.test(match[1]) ? Number(match[1]) : parseKanjiNumber(match[1]);
-    const right = /^\d+$/.test(match[2]) ? Number(match[2]) : parseKanjiNumber(match[2]);
-    return [left, right].filter((number) => Number.isInteger(number) && number >= 1 && number <= 40);
-  }
+  for (let index = 0; index < result.length; index += 1) {
+    const alternative = result[index];
+    const transcript = (alternative?.transcript || "").trim();
+    if (!transcript) continue;
 
-  // 「18時920分」のように後半が3桁以上で曖昧な場合は、前半だけを採用します。
-  const first = text.match(/^(\d{1,2}|[一二三四五六七八九十]{1,3})時/);
-  if (first) {
-    const value = /^\d+$/.test(first[1]) ? Number(first[1]) : parseKanjiNumber(first[1]);
-    return Number.isInteger(value) && value >= 1 && value <= 40 ? [value] : [];
+    const parsed = extractAttendanceNumbers(transcript);
+    const valid = parsed.filter((number) => Number.isInteger(number) && number >= 1 && number <= classSize);
+    const confidence = Number(alternative.confidence) || 0;
+    const score = valid.length * 100 + confidence * 10;
+
+    if (score > bestScore) {
+      bestScore = score;
+      best = { transcript, valid };
+    }
   }
-  return [];
+  return best;
 }
 
+// 音声認識結果から、1〜45（かつ現在の学級人数以下）の番号だけを抽出します。
+// 数字以外の語句は読み飛ばし、時刻として誤認識された「18時25分」も18・25として扱います。
 function extractAttendanceNumbers(transcript) {
-  const normalized = transcript
-    .normalize("NFKC")
-    .toLowerCase()
-    .replace(/[、。，,.・;；:：!！?？\s\n\r\t]+/g, " ")
-    .replace(/番|ばん/g, " ")
-    .trim();
-  if (!normalized || /時.*分/.test(normalized)) return [];
+  const text = String(transcript || "").normalize("NFKC").toLowerCase();
+  const tokens = text.match(/\d+|[時分秒番]|[〇零一二三四五六七八九十百]+|[ぁ-ゖー]+/g) || [];
+  const found = [];
+  let previousWasTimeUnit = false;
 
-  const results = [];
-  for (let token of normalized.split(/\s+/)) {
-    if (!token) continue;
-
-    // 単独の「18時」などは18番の誤認識として扱います。
-    // 「18時920分」のような時刻全体は上で除外しているため、無理に分割しません。
-    if (/^\d{1,2}[時分秒]$/.test(token)) token = token.slice(0, -1);
-    else if (/[時分秒]$/.test(token)) {
-      const base = token.slice(0, -1);
-      const kanjiCandidate = parseKanjiNumber(base);
-      const kanaCandidate = parseKanaNumberSequence(base);
-      const possible = kanjiCandidate !== null ? [kanjiCandidate] : kanaCandidate;
-      if (Array.isArray(possible) && possible.length === 1 && possible[0] >= 1 && possible[0] <= classSize) {
-        token = base;
-      }
+  for (const token of tokens) {
+    if (["時", "分", "秒", "じ", "ふん", "ぷん", "びょう"].includes(token)) {
+      previousWasTimeUnit = true;
+      continue;
+    }
+    if (token === "番") {
+      previousWasTimeUnit = false;
+      continue;
     }
 
-    // アラビア数字（例：1、12、25）
     if (/^\d+$/.test(token)) {
       const value = Number(token);
-
-      // 1～50人の学級では、1桁または2桁の値は通常1人分の番号として扱います。
-      // ただし、Chromeが「10、11、12」を「101112」のように区切りなしで返す場合が
-      // あるため、学級人数を超える数字列は、成立する番号の組み合わせに分割します。
-      if (Number.isSafeInteger(value) && value >= 1 && value <= classSize) {
-        results.push(value);
-      } else if (Number.isSafeInteger(value)) {
-        const separateNumbers = splitConcatenatedAttendanceDigits(token);
-        if (separateNumbers.length > 0) {
-          results.push(...separateNumbers);
-        } else {
-          // 分割できない値は、無理に別の番号に変えず、元の値を残して
-          // 後段の「設定人数外」表示で確認できるようにします。
-          results.push(value);
+      if (Number.isSafeInteger(value)) {
+        if (previousWasTimeUnit && value > MAX_CLASS_SIZE) {
+          // 「18時920分」のような誤認識では、920を番号列に分割しない。
+        } else if (value >= 1 && value <= classSize) {
+          found.push(value);
+        } else if (value > MAX_CLASS_SIZE) {
+          found.push(...splitConcatenatedAttendanceDigits(token));
         }
       }
+      previousWasTimeUnit = false;
       continue;
     }
 
-    // 漢数字（例：一、二、十一、二十五）
     const kanjiValue = parseKanjiNumber(token);
     if (kanjiValue !== null) {
-      // 「一二三」のように漢数字が連続し、1つの番号としては学級人数を
-      // 超える場合も、1、2、3の連続読みとして扱います。
-      const kanjiDigitMap = { "一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9 };
-      if (kanjiValue > classSize && /^[一二三四五六七八九]+$/.test(token)) {
-        results.push(...[...token].map((character) => kanjiDigitMap[character]));
-      } else {
-        results.push(kanjiValue);
+      if (/^[一二三四五六七八九]+$/.test(token) && kanjiValue > MAX_CLASS_SIZE) {
+        for (const character of token) {
+          const digit = parseKanjiNumber(character);
+          if (digit !== null && digit >= 1 && digit <= classSize) found.push(digit);
+        }
+      } else if (kanjiValue >= 1 && kanjiValue <= classSize) {
+        found.push(kanjiValue);
       }
+      previousWasTimeUnit = false;
       continue;
     }
 
-    // ひらがな（例：いち、に、さん／じゅうに／にじゅうご）
-    results.push(...parseKanaNumberSequence(token));
+    const kanaNumbers = parseKanaNumberSequence(token);
+    for (const number of kanaNumbers) {
+      if (Number.isInteger(number) && number >= 1 && number <= classSize) found.push(number);
+    }
+    previousWasTimeUnit = false;
   }
-  return [...new Set(results)];
+
+  return [...new Set(found)];
 }
 
-
-// Chromeが複数の出席番号を連結した数字列として返した場合に分割します。
-// 例：1011 → 10、11 ／ 101112 → 10、11、12 ／ 123 → 1、2、3
+// 区切りが消えて「1011」のように連結された場合だけ、1〜45の組み合わせに分割します。
+// 3桁で0を含まない並び（例：123）は、従来どおり1・2・3を優先します。
 function splitConcatenatedAttendanceDigits(token) {
   if (!/^\d{3,}$/.test(token)) return [];
 
-  // 従来から使っている「1、2、3」の認識を維持します。
-  // 3桁・0なしの数字列は、各桁が出席番号として有効なら1桁ずつに分割します。
   if (token.length === 3 && /^[1-9]{3}$/.test(token)) {
     const digits = [...token].map(Number);
     if (digits.every((number) => number >= 1 && number <= classSize)) return digits;
   }
 
-  // それ以外は、左から1桁または2桁ずつ切り出し、
-  // 学級人数内の番号だけで構成できる分割を探します。
-  // 最も少ない個数で分割できる候補を優先し、同数なら2桁番号を優先します。
   const best = Array(token.length + 1).fill(null);
   best[token.length] = [];
 
@@ -682,8 +536,8 @@ function splitConcatenatedAttendanceDigits(token) {
 }
 
 function parseKanjiNumber(value) {
-  const digitMap = { "零": 0, "〇": 0, "一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9 };
-  if ([...value].every((character) => character in digitMap)) {
+  const digitMap = { "〇": 0, "零": 0, "一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9 };
+  if ([...value].length > 0 && [...value].every((character) => character in digitMap)) {
     return Number([...value].map((character) => digitMap[character]).join(""));
   }
   if (!/^[一二三四五六七八九十]+$/.test(value)) return null;
@@ -706,10 +560,16 @@ function parseKanaNumberSequence(value) {
     ["し", 4], ["ご", 5], ["く", 9], ["れい", 0], ["ぜろ", 0]
   ].sort((a, b) => b[0].length - a[0].length);
 
+  // 語尾の「です」「番です」などは除いてから、残り全体が数字の読みで構成されるか確認します。
+  // 一般の文章に含まれる「に」「し」「く」などを誤って数字として拾わないため、
+  // 未知の文字が途中に残った場合は、そのかなのまとまり全体を数字として扱いません。
+  const cleaned = value.replace(/(?:ばんです|ばん|です|でした|だよ|ください|をおねがいします|ね)$/u, "");
+  if (!cleaned) return [];
+
   const digits = [];
   let position = 0;
-  while (position < value.length) {
-    const match = readings.find(([reading]) => value.startsWith(reading, position));
+  while (position < cleaned.length) {
+    const match = readings.find(([reading]) => cleaned.startsWith(reading, position));
     if (!match) return [];
     digits.push(match[1]);
     position += match[0].length;
@@ -730,6 +590,7 @@ function parseKanaNumberSequence(value) {
       number = digits[index];
       index += 1;
     }
+
     if (number >= 10 && number < 100 && digits[index] >= 1 && digits[index] <= 9) {
       number += digits[index];
       index += 1;
@@ -757,7 +618,7 @@ settingsForm.addEventListener("submit", (event) => {
   event.preventDefault();
   const newSize = Number(classSizeInput.value);
   if (!Number.isInteger(newSize) || newSize < MIN_CLASS_SIZE || newSize > MAX_CLASS_SIZE) {
-    classSizeInput.setCustomValidity("1〜40の整数を入力してください。");
+    classSizeInput.setCustomValidity("1〜45の整数を入力してください。");
     classSizeInput.reportValidity();
     return;
   }
