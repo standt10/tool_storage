@@ -20,6 +20,13 @@ const DEFAULT_TITLE_TEMPLATES = [
 ];
 const DEFAULT_TAGS = ["音読", "ドリル", "もじ", "提出物", "宿題", "その他"];
 
+// 目標値の初期設定は loadSettings() より前に定義します。
+const DEFAULT_STATISTICS_GOALS = {
+  personal: { target: 80, basis: "deadline" },
+  class: { target: 80, basis: "deadline" }
+};
+
+
 const numberGrid = document.getElementById("numberGrid");
 const submittedCount = document.getElementById("submittedCount");
 const completeCount = document.getElementById("completeCount");
@@ -32,6 +39,8 @@ const homeScreen = document.getElementById("homeScreen");
 const checkScreen = document.getElementById("checkScreen");
 const settingsScreen = document.getElementById("settingsScreen");
 const recordsScreen = document.getElementById("recordsScreen");
+const dataScreen = document.getElementById("dataScreen");
+const statisticsScreen = document.getElementById("statisticsScreen");
 const allRecordsList = document.getElementById("allRecordsList");
 const recordSearchTitle = document.getElementById("recordSearchTitle");
 const recordSearchDate = document.getElementById("recordSearchDate");
@@ -44,7 +53,36 @@ const tagMatchAndButton = document.getElementById("tagMatchAndButton");
 const recordTagMatchDescription = document.getElementById("recordTagMatchDescription");
 const recordSearchSummary = document.getElementById("recordSearchSummary");
 const recordSearchResultCount = document.getElementById("recordSearchResultCount");
+const statsStudentSelect = document.getElementById("statsStudentSelect");
+const statsPersonalTitleFilter = document.getElementById("statsPersonalTitleFilter");
+const statsClassTitleSelect = document.getElementById("statsClassTitleSelect");
+const personalStatsGoalInput = document.getElementById("personalStatsGoalInput");
+const personalStatsGoalBasis = document.getElementById("personalStatsGoalBasis");
+const classStatsGoalInput = document.getElementById("classStatsGoalInput");
+const classStatsGoalBasis = document.getElementById("classStatsGoalBasis");
+const statsTagChoices = document.getElementById("statsTagChoices");
+const statsTagMatchDescription = document.getElementById("statsTagMatchDescription");
+const statsTagMatchOrButton = document.getElementById("statsTagMatchOrButton");
+const statsTagMatchAndButton = document.getElementById("statsTagMatchAndButton");
+const personalStatsControls = document.getElementById("personalStatsControls");
+const classStatsControls = document.getElementById("classStatsControls");
+const personalStatsPanel = document.getElementById("personalStatsPanel");
+const classStatsPanel = document.getElementById("classStatsPanel");
+const personalStatsSummary = document.getElementById("personalStatsSummary");
+const classStatsSummary = document.getElementById("classStatsSummary");
+const personalStatsTableContainer = document.getElementById("personalStatsTableContainer");
+const classStatsTableContainer = document.getElementById("classStatsTableContainer");
+const statisticsRecordCount = document.getElementById("statisticsRecordCount");
 const allRecordsTotal = document.getElementById("allRecordsTotal");
+const dataRecordCount = document.getElementById("dataRecordCount");
+const csvImportMode = document.getElementById("csvImportMode");
+const csvImportFileInput = document.getElementById("csvImportFileInput");
+const csvImportPreview = document.getElementById("csvImportPreview");
+const applyCsvImportButton = document.getElementById("applyCsvImportButton");
+const csvExportNote = document.getElementById("csvExportNote");
+const jsonRestoreFileInput = document.getElementById("jsonRestoreFileInput");
+const jsonRestorePreview = document.getElementById("jsonRestorePreview");
+const applyJsonRestoreButton = document.getElementById("applyJsonRestoreButton");
 const settingsForm = document.getElementById("settingsForm");
 const settingsButtons = document.querySelectorAll("[data-open-settings]");
 const recordTitleInput = document.getElementById("recordTitleInput");
@@ -93,6 +131,7 @@ let soundVolume = savedSettings.soundVolume;
 let compactMode = savedSettings.compactMode;
 let titleTemplates = savedSettings.titleTemplates;
 let tagNames = savedSettings.tagNames;
+let statisticsGoals = savedSettings.statisticsGoals;
 let draftTitleTemplates = cloneTitleTemplates(titleTemplates);
 let draftTagNames = [...tagNames];
 let selectedTags = [];
@@ -101,6 +140,7 @@ let currentRecordId = null;
 let autoSaveTimer = null;
 let lastSavedCurrentFingerprint = "";
 let currentCheckTouched = false;
+let lastCurrentSaveFailed = false;
 let datePickerYear = new Date().getFullYear();
 let datePickerMonth = new Date().getMonth();
 let settingsReturnScreen = "home";
@@ -108,6 +148,11 @@ let checkReturnScreen = "home";
 let selectedCalendarDate = "";
 let selectedSearchTags = new Set();
 let tagSearchMode = "or";
+let statisticsMode = "personal";
+let selectedStatisticsTags = new Set();
+let statisticsTagMode = "or";
+let pendingCsvImport = null;
+let pendingJsonRestore = null;
 let calendarYear = new Date().getFullYear();
 let calendarMonth = new Date().getMonth();
 let statuses = Array(classSize + 1).fill("×");
@@ -161,6 +206,28 @@ function normalizeTitleTemplates(rawTemplates, allowedTags = DEFAULT_TAGS) {
   }).filter(Boolean);
 }
 
+function normalizeStatisticsGoals(raw) {
+  const result = {};
+  for (const mode of ["personal", "class"]) {
+    const source = raw && typeof raw === "object" ? raw[mode] : null;
+    const targetNumber = Number(source?.target);
+    result[mode] = {
+      target: Number.isFinite(targetNumber) && targetNumber >= 0 && targetNumber <= 100
+        ? Math.round(targetNumber)
+        : DEFAULT_STATISTICS_GOALS[mode].target,
+      basis: source?.basis === "final" ? "final" : "deadline"
+    };
+  }
+  return result;
+}
+
+function cloneStatisticsGoals(source = statisticsGoals) {
+  return {
+    personal: { ...source.personal },
+    class: { ...source.class }
+  };
+}
+
 function loadSettings() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {};
@@ -179,7 +246,8 @@ function loadSettings() {
       soundVolume: validVolume ? Math.round(savedVolume) : DEFAULT_SOUND_VOLUME,
       compactMode: typeof saved.compactMode === "boolean" ? saved.compactMode : false,
       titleTemplates: normalizeTitleTemplates(saved.titleTemplates, tagNames),
-      tagNames
+      tagNames,
+      statisticsGoals: normalizeStatisticsGoals(saved.statisticsGoals)
     };
   } catch (error) {
     console.warn("設定を読み込めませんでした。初期設定で起動します。", error);
@@ -190,7 +258,8 @@ function loadSettings() {
     soundVolume: DEFAULT_SOUND_VOLUME,
     compactMode: false,
     titleTemplates: cloneTitleTemplates(DEFAULT_TITLE_TEMPLATES),
-    tagNames: [...DEFAULT_TAGS]
+    tagNames: [...DEFAULT_TAGS],
+    statisticsGoals: normalizeStatisticsGoals(DEFAULT_STATISTICS_GOALS)
   };
 }
 
@@ -269,6 +338,472 @@ function persistRecords(nextRecords) {
   }
 }
 
+
+// ---------- 第5段階：CSV出力・読み込み・完全バックアップ ----------
+
+const CSV_EXPORT_HEADERS = [
+  "id", "date", "title", "classSize", "tags",
+  ...Array.from({ length: MAX_CLASS_SIZE }, (_, index) => `status_${index + 1}`),
+  "createdAt", "updatedAt", "pinnedAt"
+];
+const FULL_BACKUP_FORMAT = "submission-check-app-backup";
+const FULL_BACKUP_VERSION = 1;
+
+function makeDatedFileSuffix() {
+  const now = new Date();
+  const pad = (value) => String(value).padStart(2, "0");
+  return `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
+}
+
+function downloadBlob(content, mimeType, fileName) {
+  try {
+    const blob = content instanceof Blob ? content : new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = fileName;
+    anchor.style.display = "none";
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 30000);
+    return true;
+  } catch (error) {
+    console.error("ファイルを作成できませんでした。", error);
+    showToast("ファイルを作成できませんでした。ブラウザの設定を確認してください。");
+    return false;
+  }
+}
+
+function csvEscape(value) {
+  const text = value === null || value === undefined ? "" : String(value);
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+function createRecordsCsv() {
+  const rows = [CSV_EXPORT_HEADERS.join(",")];
+  const sortedRecords = [...records].sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title, "ja"));
+  for (const record of sortedRecords) {
+    const values = [
+      record.id,
+      record.date,
+      record.title,
+      record.classSize,
+      JSON.stringify(record.tags || []),
+      ...Array.from({ length: MAX_CLASS_SIZE }, (_, index) => record.status?.[index + 1] || ""),
+      record.createdAt || "",
+      record.updatedAt || "",
+      record.pinnedAt || ""
+    ];
+    rows.push(values.map(csvEscape).join(","));
+  }
+  // Excelで日本語が文字化けしにくいようUTF-8 BOMを付けます。
+  return "\uFEFF" + rows.join("\r\n");
+}
+
+function exportRecordsCsv() {
+  const csv = createRecordsCsv();
+  const ok = downloadBlob(csv, "text/csv;charset=utf-8", `submission-records-${makeDatedFileSuffix()}.csv`);
+  if (ok) showToast(`${records.length}件の記録をCSVに出力しました。`);
+}
+
+function getCurrentSettingsSnapshot() {
+  return {
+    classSize: defaultClassSize,
+    soundEnabled,
+    soundVolume,
+    compactMode,
+    titleTemplates: cloneTitleTemplates(titleTemplates),
+    tagNames: [...tagNames],
+    statisticsGoals: cloneStatisticsGoals()
+  };
+}
+
+function createFullBackupObject() {
+  return {
+    format: FULL_BACKUP_FORMAT,
+    version: FULL_BACKUP_VERSION,
+    exportedAt: new Date().toISOString(),
+    settings: getCurrentSettingsSnapshot(),
+    records: records.map((record) => ({ ...record, tags: [...record.tags], status: { ...record.status } }))
+  };
+}
+
+function downloadFullBackup({ silent = false, prefix = "submission-check-backup" } = {}) {
+  const backup = createFullBackupObject();
+  const ok = downloadBlob(JSON.stringify(backup, null, 2), "application/json;charset=utf-8", `${prefix}-${makeDatedFileSuffix()}.json`);
+  if (ok && !silent) showToast(`設定と${records.length}件の記録をバックアップしました。`);
+  return ok;
+}
+
+function parseCsvRows(text) {
+  const source = String(text || "").replace(/^\uFEFF/, "");
+  const rows = [];
+  let row = [];
+  let field = "";
+  let inQuotes = false;
+  let closedQuote = false;
+
+  for (let index = 0; index < source.length; index += 1) {
+    const char = source[index];
+    if (inQuotes) {
+      if (char === '"') {
+        if (source[index + 1] === '"') {
+          field += '"';
+          index += 1;
+        } else {
+          inQuotes = false;
+          closedQuote = true;
+        }
+      } else {
+        field += char;
+      }
+      continue;
+    }
+
+    if (closedQuote) {
+      if (char === ",") {
+        row.push(field); field = ""; closedQuote = false;
+      } else if (char === "\r" || char === "\n") {
+        row.push(field); rows.push(row); row = []; field = ""; closedQuote = false;
+        if (char === "\r" && source[index + 1] === "\n") index += 1;
+      } else if (char === " " || char === "\t") {
+        // 引用符の後ろにある空白は無視します。
+      } else {
+        throw new Error(`CSVの${rows.length + 1}行目に不正な引用符があります。`);
+      }
+      continue;
+    }
+
+    if (char === '"') {
+      if (field.length !== 0) throw new Error(`CSVの${rows.length + 1}行目に不正な引用符があります。`);
+      inQuotes = true;
+    } else if (char === ",") {
+      row.push(field); field = "";
+    } else if (char === "\r" || char === "\n") {
+      row.push(field); rows.push(row); row = []; field = "";
+      if (char === "\r" && source[index + 1] === "\n") index += 1;
+    } else {
+      field += char;
+    }
+  }
+
+  if (inQuotes) throw new Error("CSVの引用符が閉じられていません。");
+  if (field.length || row.length || closedQuote) {
+    row.push(field);
+    rows.push(row);
+  }
+  return rows.filter((currentRow) => currentRow.some((cell) => String(cell).trim() !== ""));
+}
+
+function normalizeImportedRecord(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const size = Number(raw.classSize);
+  if (!Number.isInteger(size) || size < MIN_CLASS_SIZE || size > MAX_CLASS_SIZE) return null;
+  if (!Array.isArray(raw.tags)) return null;
+  if (!raw.status || typeof raw.status !== "object" || Array.isArray(raw.status)) return null;
+  for (let number = 1; number <= size; number += 1) {
+    if (!["○", "×", "△"].includes(raw.status[number])) return null;
+  }
+  return normalizeStoredRecord({ ...raw, classSize: size });
+}
+
+function parseCsvImport(text) {
+  const rows = parseCsvRows(text);
+  if (rows.length < 2) throw new Error("CSVに読み込める記録がありません。");
+  const headers = rows[0].map((header) => String(header).trim().replace(/^\uFEFF/, "").toLowerCase());
+  const requiredHeaders = ["id", "date", "title", "classsize", "tags"];
+  const missingHeaders = requiredHeaders.filter((header) => !headers.includes(header));
+  const hasJsonStatus = headers.includes("status");
+  const hasNumberStatusColumns = headers.some((header) => /^status_\d+$/.test(header));
+  if (missingHeaders.length || (!hasJsonStatus && !hasNumberStatusColumns)) {
+    const details = [...missingHeaders, (!hasJsonStatus && !hasNumberStatusColumns) ? "status または status_1～status_45" : ""].filter(Boolean);
+    throw new Error(`必要な列が見つかりません：${details.join("、")}`);
+  }
+
+  const columnIndex = Object.fromEntries(headers.map((header, index) => [header, index]));
+  const validRecords = [];
+  const seenIds = new Set();
+  let invalidRows = 0;
+  let duplicateRows = 0;
+  const invalidExamples = [];
+
+  for (let rowIndex = 1; rowIndex < rows.length; rowIndex += 1) {
+    const row = rows[rowIndex];
+    const cell = (name) => row[columnIndex[name]] ?? "";
+    try {
+      const tags = JSON.parse(cell("tags") || "[]");
+      if (!Array.isArray(tags)) throw new Error("タグの形式が正しくありません。");
+      const importedSize = Number(cell("classsize"));
+      let status;
+      if (columnIndex.status !== undefined) {
+        status = JSON.parse(cell("status") || "{}");
+      } else {
+        status = {};
+        for (let number = 1; number <= importedSize; number += 1) {
+          const column = `status_${number}`;
+          if (columnIndex[column] === undefined) throw new Error(`${column}列がありません。`);
+          status[number] = cell(column);
+        }
+      }
+      const candidate = {
+        id: cell("id").trim(),
+        date: cell("date").trim(),
+        title: cell("title"),
+        classSize: importedSize,
+        tags,
+        status,
+        createdAt: columnIndex.createdat !== undefined ? cell("createdat") : "",
+        updatedAt: columnIndex.updatedat !== undefined ? cell("updatedat") : "",
+        pinnedAt: columnIndex.pinnedat !== undefined ? (cell("pinnedat") || null) : null
+      };
+      const normalized = normalizeImportedRecord(candidate);
+      if (!normalized) throw new Error("必須項目、日付、人数、または提出状況に不正な値があります。");
+      if (seenIds.has(normalized.id)) { duplicateRows += 1; continue; }
+      seenIds.add(normalized.id);
+      validRecords.push(normalized);
+    } catch (error) {
+      invalidRows += 1;
+      if (invalidExamples.length < 3) invalidExamples.push(`${rowIndex + 1}行目：${error.message}`);
+    }
+  }
+  return { validRecords, invalidRows, duplicateRows, sourceRows: rows.length - 1, invalidExamples };
+}
+
+function updateDataManagementSummary() {
+  if (dataRecordCount) dataRecordCount.textContent = `${records.length}件の記録`;
+  if (csvExportNote) csvExportNote.textContent = `現在 ${records.length}件の記録を出力します。設定情報は含まれません。`;
+}
+
+function getPendingCsvCounts() {
+  if (!pendingCsvImport) return null;
+  const existingIds = new Set(records.map((record) => record.id));
+  const existingDuplicates = pendingCsvImport.validRecords.filter((record) => existingIds.has(record.id)).length;
+  return {
+    newRecords: pendingCsvImport.validRecords.length - existingDuplicates,
+    duplicateRows: pendingCsvImport.duplicateRows + existingDuplicates
+  };
+}
+
+function renderCsvImportPreview() {
+  if (!csvImportPreview || !applyCsvImportButton) return;
+  if (!pendingCsvImport) {
+    csvImportPreview.classList.add("hidden");
+    applyCsvImportButton.disabled = true;
+    return;
+  }
+  const counts = getPendingCsvCounts();
+  const replaceMode = csvImportMode.value === "replace";
+  const message = [
+    `ファイル内のデータ：${pendingCsvImport.sourceRows}件`,
+    `読み込み可能：${pendingCsvImport.validRecords.length}件`,
+    `識別IDの重複：${pendingCsvImport.duplicateRows}件`,
+    `形式エラー：${pendingCsvImport.invalidRows}件`,
+    replaceMode ? `復元後の記録：${pendingCsvImport.validRecords.length}件` : `新たに追加：${counts.newRecords}件／重複でスキップ：${counts.duplicateRows}件`
+  ];
+  if (pendingCsvImport.invalidExamples.length) message.push(...pendingCsvImport.invalidExamples);
+  message.push(replaceMode
+    ? "現在の記録を入れ替えます。設定は変更しません。実行前に現在の設定と記録をJSONで自動バックアップします。"
+    : "現在の記録は残します。同じ識別IDがある行は上書きせず、読み込みをスキップします。");
+  csvImportPreview.textContent = message.join("\n");
+  csvImportPreview.classList.remove("hidden");
+  applyCsvImportButton.textContent = replaceMode ? "CSVから記録を完全復元" : "CSVを追加・統合";
+  applyCsvImportButton.disabled = pendingCsvImport.validRecords.length === 0 || (replaceMode && pendingCsvImport.invalidRows > 0);
+}
+
+function refreshPendingImportPreviews() {
+  updateDataManagementSummary();
+  renderCsvImportPreview();
+  if (pendingJsonRestore) renderJsonRestorePreview();
+}
+
+async function handleCsvFileSelection() {
+  const file = csvImportFileInput.files?.[0];
+  if (!file) { pendingCsvImport = null; renderCsvImportPreview(); return; }
+  try {
+    const parsed = parseCsvImport(await file.text());
+    pendingCsvImport = { ...parsed, fileName: file.name };
+    renderCsvImportPreview();
+  } catch (error) {
+    pendingCsvImport = null;
+    renderCsvImportPreview();
+    showToast(`CSVを読み込めませんでした：${error.message}`);
+  }
+}
+
+function writeRecordsWithRollback(nextRecords) {
+  const previous = localStorage.getItem(RECORDS_STORAGE_KEY);
+  try {
+    localStorage.setItem(RECORDS_STORAGE_KEY, JSON.stringify(nextRecords));
+    return true;
+  } catch (error) {
+    try {
+      if (previous === null) localStorage.removeItem(RECORDS_STORAGE_KEY);
+      else localStorage.setItem(RECORDS_STORAGE_KEY, previous);
+    } catch (_) { /* 復旧も失敗した場合は、元の保存領域を可能な範囲で維持します。 */ }
+    console.error("記録を保存できませんでした。", error);
+    showToast("記録を書き込めませんでした。保存容量を確認してください。");
+    return false;
+  }
+}
+
+function applyCsvImport() {
+  if (!pendingCsvImport) return;
+  const replaceMode = csvImportMode.value === "replace";
+  const counts = getPendingCsvCounts();
+  if (replaceMode && pendingCsvImport.invalidRows > 0) {
+    showToast("形式エラーの行があるため、完全復元できません。CSVを確認してください。");
+    return;
+  }
+
+  if (replaceMode) {
+    const approved = window.confirm(
+      `CSVの${pendingCsvImport.validRecords.length}件で、現在の記録${records.length}件を完全に入れ替えます。\n設定は変更しません。実行前に現在の設定と記録をJSONバックアップとしてダウンロードします。続けますか？`
+    );
+    if (!approved) return;
+    if (!downloadFullBackup({ silent: true, prefix: "submission-check-before-csv-restore" })) return;
+    if (!writeRecordsWithRollback(pendingCsvImport.validRecords)) return;
+    records = pendingCsvImport.validRecords;
+    currentRecordId = null;
+    currentCheckTouched = false;
+    lastSavedCurrentFingerprint = "";
+    showToast(`CSVから${records.length}件の記録を復元しました。復元前のバックアップもダウンロードしました。`);
+  } else {
+    if (counts.newRecords === 0) {
+      showToast("追加できる新しい記録がありません。重複した識別IDはスキップされます。");
+      return;
+    }
+    const approved = window.confirm(
+      `CSVから${counts.newRecords}件を追加します。\n同じ識別IDの${counts.duplicateRows}件は現在のデータを優先してスキップします。続けますか？`
+    );
+    if (!approved) return;
+    const existingIds = new Set(records.map((record) => record.id));
+    const additions = pendingCsvImport.validRecords.filter((record) => !existingIds.has(record.id));
+    const nextRecords = [...records, ...additions];
+    if (!writeRecordsWithRollback(nextRecords)) return;
+    records = nextRecords;
+    showToast(`${additions.length}件を追加しました。重複IDは${counts.duplicateRows}件スキップしました。`);
+  }
+
+  pendingCsvImport = null;
+  csvImportFileInput.value = "";
+  renderCsvImportPreview();
+  updateHomeRecordViews();
+  renderCalendar();
+  renderAllRecords();
+  updateDataManagementSummary();
+}
+
+function validateBackupSettings(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("バックアップに設定情報がありません。");
+  const size = Number(raw.classSize);
+  const volume = Number(raw.soundVolume);
+  if (!Number.isInteger(size) || size < MIN_CLASS_SIZE || size > MAX_CLASS_SIZE) throw new Error("バックアップの学級人数が不正です。");
+  if (typeof raw.soundEnabled !== "boolean") throw new Error("バックアップの音設定が不正です。");
+  if (!Number.isFinite(volume) || volume < 0 || volume > 100) throw new Error("バックアップの音量が不正です。");
+  if (typeof raw.compactMode !== "boolean") throw new Error("バックアップの表示設定が不正です。");
+  if (!Array.isArray(raw.tagNames) || !Array.isArray(raw.titleTemplates)) throw new Error("バックアップのタグまたは定型タイトルが不正です。");
+  const normalizedTags = [...new Set(raw.tagNames.filter((tag) => typeof tag === "string" && tag.trim()).map((tag) => tag.trim()))].slice(0, 30);
+  return {
+    classSize: size,
+    soundEnabled: raw.soundEnabled,
+    soundVolume: Math.round(volume),
+    compactMode: raw.compactMode,
+    titleTemplates: normalizeTitleTemplates(raw.titleTemplates, normalizedTags),
+    tagNames: normalizedTags,
+    // 旧版バックアップに目標設定がない場合は、初期値（80％・期限内）を補います。
+    statisticsGoals: normalizeStatisticsGoals(raw.statisticsGoals)
+  };
+}
+
+function parseFullBackupJson(text) {
+  const backup = JSON.parse(String(text || "").replace(/^\uFEFF/, ""));
+  if (!backup || backup.format !== FULL_BACKUP_FORMAT || backup.version !== FULL_BACKUP_VERSION) {
+    throw new Error("対応していないバックアップ形式です。");
+  }
+  const settings = validateBackupSettings(backup.settings);
+  if (!Array.isArray(backup.records)) throw new Error("バックアップに記録一覧がありません。");
+  const normalizedRecords = [];
+  const seenIds = new Set();
+  for (let index = 0; index < backup.records.length; index += 1) {
+    const record = normalizeImportedRecord(backup.records[index]);
+    if (!record) throw new Error(`${index + 1}件目の記録が不正です。バックアップを確認してください。`);
+    if (seenIds.has(record.id)) throw new Error(`識別ID「${record.id}」が重複しています。復元を中止しました。`);
+    seenIds.add(record.id);
+    normalizedRecords.push(record);
+  }
+  return { settings, records: normalizedRecords, exportedAt: backup.exportedAt || "" };
+}
+
+function renderJsonRestorePreview() {
+  if (!jsonRestorePreview || !applyJsonRestoreButton) return;
+  if (!pendingJsonRestore) {
+    jsonRestorePreview.classList.add("hidden");
+    applyJsonRestoreButton.disabled = true;
+    return;
+  }
+  jsonRestorePreview.textContent = [
+    `復元可能：${pendingJsonRestore.records.length}件の記録`,
+    `学級人数：${pendingJsonRestore.settings.classSize}人`,
+    `定型タイトル：${pendingJsonRestore.settings.titleTemplates.length}件`,
+    `タグ：${pendingJsonRestore.settings.tagNames.length}件`,
+    pendingJsonRestore.exportedAt ? `バックアップ日時：${new Date(pendingJsonRestore.exportedAt).toLocaleString("ja-JP")}` : "バックアップ日時：不明",
+    "復元すると、現在の設定と記録はバックアップの内容に置き換わります。実行前に現在のデータを別のJSONファイルへ自動保存します。"
+  ].join("\n");
+  jsonRestorePreview.classList.remove("hidden");
+  applyJsonRestoreButton.disabled = false;
+}
+
+async function handleJsonRestoreFileSelection() {
+  const file = jsonRestoreFileInput.files?.[0];
+  if (!file) { pendingJsonRestore = null; renderJsonRestorePreview(); return; }
+  try {
+    pendingJsonRestore = { ...parseFullBackupJson(await file.text()), fileName: file.name };
+    renderJsonRestorePreview();
+  } catch (error) {
+    pendingJsonRestore = null;
+    renderJsonRestorePreview();
+    showToast(`バックアップを確認できません：${error.message}`);
+  }
+}
+
+function writeFullAppDataWithRollback(nextSettings, nextRecords) {
+  const previousSettings = localStorage.getItem(STORAGE_KEY);
+  const previousRecords = localStorage.getItem(RECORDS_STORAGE_KEY);
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(nextSettings));
+    localStorage.setItem(RECORDS_STORAGE_KEY, JSON.stringify(nextRecords));
+    return true;
+  } catch (error) {
+    try {
+      if (previousSettings === null) localStorage.removeItem(STORAGE_KEY);
+      else localStorage.setItem(STORAGE_KEY, previousSettings);
+      if (previousRecords === null) localStorage.removeItem(RECORDS_STORAGE_KEY);
+      else localStorage.setItem(RECORDS_STORAGE_KEY, previousRecords);
+    } catch (_) { /* 可能な範囲で元データへ戻します。 */ }
+    console.error("バックアップを復元できませんでした。", error);
+    showToast("復元に失敗しました。保存容量を確認してください。元データの復旧を試みました。");
+    return false;
+  }
+}
+
+function applyFullJsonRestore() {
+  if (!pendingJsonRestore) return;
+  const approved = window.confirm(
+    `バックアップ「${pendingJsonRestore.fileName}」から、設定と${pendingJsonRestore.records.length}件の記録を復元します。\n現在のデータは実行前に別のJSONファイルとしてダウンロードされます。続けますか？`
+  );
+  if (!approved) return;
+  if (!downloadFullBackup({ silent: true, prefix: "submission-check-before-full-restore" })) return;
+  if (!writeFullAppDataWithRollback(pendingJsonRestore.settings, pendingJsonRestore.records)) return;
+  showToast("バックアップを復元しました。画面を再読み込みします。");
+  window.setTimeout(() => window.location.reload(), 250);
+}
+
+function openDataManagementScreen() {
+  updateDataManagementSummary();
+  showScreen("data");
+}
+
 function createRecordId() {
   if (window.crypto && typeof window.crypto.randomUUID === "function") {
     return window.crypto.randomUUID();
@@ -332,8 +867,12 @@ function recordFingerprint(record) {
 
 // 現在のチェックを保存します。音声認識は止めず、同じIDの記録を更新します。
 function persistCurrentCheck({ notify = false } = {}) {
+  lastCurrentSaveFailed = false;
   const payload = currentRecordPayload();
-  if (!payload) return false;
+  if (!payload) {
+    lastCurrentSaveFailed = true;
+    return false;
+  }
 
   const existing = currentRecordId ? records.find((item) => item.id === currentRecordId) : null;
   let id = existing?.id || currentRecordId || createRecordId();
@@ -357,7 +896,10 @@ function persistCurrentCheck({ notify = false } = {}) {
     ? records.map((item) => item.id === id ? record : item)
     : [...records, record];
 
-  if (!persistRecords(nextRecords)) return false;
+  if (!persistRecords(nextRecords)) {
+    lastCurrentSaveFailed = true;
+    return false;
+  }
   records = nextRecords;
   currentRecordId = id;
   lastSavedCurrentFingerprint = currentFingerprint;
@@ -386,6 +928,7 @@ function scheduleCurrentCheckAutoSave() {
 function flushCurrentCheckAutoSave() {
   window.clearTimeout(autoSaveTimer);
   autoSaveTimer = null;
+  lastCurrentSaveFailed = false;
   // 新規画面を開いただけで、何も操作していない場合は空の記録を作りません。
   if (!currentCheckTouched && !currentRecordId) {
     if (autoSaveNote) autoSaveNote.textContent = "未変更です。";
@@ -393,6 +936,7 @@ function flushCurrentCheckAutoSave() {
   }
   const payload = currentRecordPayload();
   if (!payload) {
+    lastCurrentSaveFailed = true;
     if (autoSaveNote) autoSaveNote.textContent = "記録日を確認してください。";
     return false;
   }
@@ -401,6 +945,11 @@ function flushCurrentCheckAutoSave() {
 
 function leaveCheckScreen() {
   const changed = flushCurrentCheckAutoSave();
+  // 保存に失敗した場合はチェック画面に留まり、入力内容を失わないようにします。
+  if (lastCurrentSaveFailed) {
+    if (autoSaveNote) autoSaveNote.textContent = "保存できませんでした。ブラウザの保存領域を確認して、もう一度お試しください。";
+    return;
+  }
   if (isListening || isStarting || isStopping) stopListening("画面を移動しました。音声入力を停止しました。");
   const hadSavedRecord = Boolean(currentRecordId);
   const hadChanges = currentCheckTouched;
@@ -1424,6 +1973,8 @@ function showScreen(screenName) {
   checkScreen.classList.toggle("hidden", screenName !== "check");
   recordsScreen.classList.toggle("hidden", screenName !== "records");
   settingsScreen.classList.toggle("hidden", screenName !== "settings");
+  dataScreen.classList.toggle("hidden", screenName !== "data");
+  statisticsScreen.classList.toggle("hidden", screenName !== "statistics");
   if (screenName === "check") {
     applyDisplayMode();
     requestAnimationFrame(() => numberGrid.focus?.());
@@ -1436,6 +1987,423 @@ function showScreen(screenName) {
     renderRecordTagSearchChoices();
     renderAllRecords();
   }
+  if (screenName === "data") {
+    updateDataManagementSummary();
+    refreshPendingImportPreviews();
+  }
+  if (screenName === "statistics") {
+    renderStatistics();
+  }
+}
+
+// ---------- 第6段階：個人別・学級全体の提出率集計 ----------
+
+function openStatisticsScreen() {
+  if (isListening || isStarting || isStopping) {
+    showToast("集計画面を開く前に音声入力を停止してください。");
+    return;
+  }
+  if (!checkScreen.classList.contains("hidden")) {
+    flushCurrentCheckAutoSave();
+    if (lastCurrentSaveFailed) {
+      showToast("記録を保存できなかったため、集計画面へ移動できません。保存領域を確認してください。");
+      return;
+    }
+  }
+  showScreen("statistics");
+}
+
+function setStatisticsMode(mode) {
+  statisticsMode = mode === "class" ? "class" : "personal";
+  const isPersonal = statisticsMode === "personal";
+  document.getElementById("personalStatsTab").classList.toggle("is-active", isPersonal);
+  document.getElementById("classStatsTab").classList.toggle("is-active", !isPersonal);
+  document.getElementById("personalStatsTab").setAttribute("aria-pressed", String(isPersonal));
+  document.getElementById("classStatsTab").setAttribute("aria-pressed", String(!isPersonal));
+  personalStatsControls.classList.toggle("hidden", !isPersonal);
+  classStatsControls.classList.toggle("hidden", isPersonal);
+  personalStatsPanel.classList.toggle("hidden", !isPersonal);
+  classStatsPanel.classList.toggle("hidden", isPersonal);
+  renderStatistics();
+}
+
+function getStatisticsTagUniverse() {
+  return [...new Set([...tagNames, ...records.flatMap((record) => record.tags)])];
+}
+
+function renderStatisticsTagChoices() {
+  statsTagChoices.replaceChildren();
+  const tags = getStatisticsTagUniverse();
+  if (!tags.length) {
+    const note = document.createElement("span");
+    note.className = "muted-note";
+    note.textContent = "タグがありません。タグを設定すると、集計対象を絞り込めます。";
+    statsTagChoices.appendChild(note);
+  } else {
+    for (const tag of tags) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = `records-tag-chip${selectedStatisticsTags.has(tag) ? " is-selected" : ""}`;
+      button.textContent = tag;
+      button.setAttribute("aria-pressed", String(selectedStatisticsTags.has(tag)));
+      button.addEventListener("click", () => {
+        if (selectedStatisticsTags.has(tag)) selectedStatisticsTags.delete(tag);
+        else selectedStatisticsTags.add(tag);
+        renderStatisticsTagChoices();
+        renderStatisticsResults();
+      });
+      statsTagChoices.appendChild(button);
+    }
+  }
+  statsTagMatchOrButton.classList.toggle("is-active", statisticsTagMode === "or");
+  statsTagMatchAndButton.classList.toggle("is-active", statisticsTagMode === "and");
+  statsTagMatchOrButton.setAttribute("aria-pressed", String(statisticsTagMode === "or"));
+  statsTagMatchAndButton.setAttribute("aria-pressed", String(statisticsTagMode === "and"));
+  statsTagMatchDescription.textContent = statisticsTagMode === "and"
+    ? "AND検索：選択したすべてのタグを含む記録"
+    : "OR検索：選択したタグのいずれかを含む記録";
+}
+
+function updateStatisticsSelectOptions() {
+  const previousStudent = statsStudentSelect.value;
+  const previousPersonalTitle = statsPersonalTitleFilter.value;
+  const previousClassTitle = statsClassTitleSelect.value;
+  const titles = [...new Set(records.map((record) => record.title))]
+    .filter((title) => typeof title === "string" && title.trim())
+    .sort((a, b) => a.localeCompare(b, "ja"));
+
+  statsStudentSelect.replaceChildren();
+  for (let number = 1; number <= MAX_CLASS_SIZE; number += 1) {
+    const option = document.createElement("option");
+    option.value = String(number);
+    option.textContent = `${number}番`;
+    statsStudentSelect.appendChild(option);
+  }
+  statsStudentSelect.value = previousStudent && Number(previousStudent) >= 1 && Number(previousStudent) <= MAX_CLASS_SIZE
+    ? previousStudent
+    : "1";
+
+  statsPersonalTitleFilter.replaceChildren();
+  const allOption = document.createElement("option");
+  allOption.value = "__all__";
+  allOption.textContent = "すべて";
+  statsPersonalTitleFilter.appendChild(allOption);
+  for (const title of titles) {
+    const option = document.createElement("option");
+    option.value = title;
+    option.textContent = title;
+    statsPersonalTitleFilter.appendChild(option);
+  }
+  statsPersonalTitleFilter.value = titles.includes(previousPersonalTitle) ? previousPersonalTitle : "__all__";
+
+  statsClassTitleSelect.replaceChildren();
+  const classAllOption = document.createElement("option");
+  classAllOption.value = "__all__";
+  classAllOption.textContent = "すべて";
+  statsClassTitleSelect.appendChild(classAllOption);
+  for (const title of titles) {
+    const option = document.createElement("option");
+    option.value = title;
+    option.textContent = title;
+    statsClassTitleSelect.appendChild(option);
+  }
+  statsClassTitleSelect.value = previousClassTitle === "__all__" || titles.includes(previousClassTitle)
+    ? previousClassTitle
+    : "__all__";
+}
+
+function getStatisticsFilteredRecords() {
+  const selectedTags = [...selectedStatisticsTags];
+  return records.filter((record) => {
+    if (!selectedTags.length) return true;
+    return statisticsTagMode === "and"
+      ? selectedTags.every((tag) => record.tags.includes(tag))
+      : selectedTags.some((tag) => record.tags.includes(tag));
+  });
+}
+
+function formatStatisticsRate(numerator, denominator) {
+  if (!denominator) return "—";
+  const rate = (numerator / denominator) * 100;
+  return `${Number(rate.toFixed(1)).toLocaleString("ja-JP", { maximumFractionDigits: 1 })}%`;
+}
+
+function makeStatisticsSummaryCard(label, value, detail = "") {
+  const card = document.createElement("div");
+  card.className = "stats-summary-card";
+  const labelElement = document.createElement("span");
+  labelElement.className = "stats-summary-label";
+  labelElement.textContent = label;
+  const valueElement = document.createElement("strong");
+  valueElement.className = "stats-summary-value";
+  valueElement.textContent = value;
+  card.append(labelElement, valueElement);
+  if (detail) {
+    const detailElement = document.createElement("span");
+    detailElement.className = "stats-summary-detail";
+    detailElement.textContent = detail;
+    card.appendChild(detailElement);
+  }
+  return card;
+}
+
+function renderStatisticsSummary(container, cards) {
+  container.replaceChildren();
+  if (!cards.length) {
+    const empty = document.createElement("div");
+    empty.className = "stats-summary-empty";
+    empty.textContent = "条件に一致する集計対象の記録はありません。";
+    container.appendChild(empty);
+    return;
+  }
+  for (const card of cards) container.appendChild(card);
+}
+
+function renderStatisticsTable(container, headers, rows, emptyMessage, passingRows = []) {
+  container.replaceChildren();
+  if (!rows.length) {
+    const empty = document.createElement("div");
+    empty.className = "stats-empty-state";
+    empty.textContent = emptyMessage;
+    container.appendChild(empty);
+    return;
+  }
+
+  const wrapper = document.createElement("div");
+  wrapper.className = "stats-table-scroll";
+  const table = document.createElement("table");
+  table.className = "stats-table";
+  const thead = document.createElement("thead");
+  const headerRow = document.createElement("tr");
+  for (const header of headers) {
+    const th = document.createElement("th");
+    th.scope = "col";
+    th.textContent = header;
+    headerRow.appendChild(th);
+  }
+  thead.appendChild(headerRow);
+  const tbody = document.createElement("tbody");
+  rows.forEach((row, rowIndex) => {
+    const tr = document.createElement("tr");
+    if (passingRows[rowIndex]) tr.classList.add("is-goal-met");
+    row.forEach((value, index) => {
+      const td = document.createElement("td");
+      td.textContent = String(value);
+      if (index === 0) td.className = "stats-row-label";
+      tr.appendChild(td);
+    });
+    tbody.appendChild(tr);
+  });
+  table.append(thead, tbody);
+  wrapper.appendChild(table);
+  container.appendChild(wrapper);
+}
+
+function countStudentStatuses(studentRecords, studentNumber) {
+  const counts = { "○": 0, "△": 0, "×": 0 };
+  for (const record of studentRecords) {
+    const status = ["○", "△", "×"].includes(record.status[studentNumber])
+      ? record.status[studentNumber]
+      : "×";
+    counts[status] += 1;
+  }
+  return counts;
+}
+
+function renderPersonalStatistics() {
+  const studentNumber = Number(statsStudentSelect.value) || 1;
+  const titleFilter = statsPersonalTitleFilter.value;
+  const goal = statisticsGoals.personal;
+  const filtered = getStatisticsFilteredRecords().filter((record) =>
+    titleFilter === "__all__" || record.title === titleFilter
+  );
+  const applicableRecords = filtered.filter((record) => studentNumber <= record.classSize);
+  const grouped = new Map();
+  for (const record of applicableRecords) {
+    if (!grouped.has(record.title)) grouped.set(record.title, []);
+    grouped.get(record.title).push(record);
+  }
+
+  let totalCounts = { "○": 0, "△": 0, "×": 0 };
+  for (const record of applicableRecords) {
+    const status = ["○", "△", "×"].includes(record.status[studentNumber]) ? record.status[studentNumber] : "×";
+    totalCounts[status] += 1;
+  }
+  const total = applicableRecords.length;
+  const deadlineAverage = formatStatisticsRate(totalCounts["○"], total);
+  const finalAverage = formatStatisticsRate(totalCounts["○"] + totalCounts["△"], total);
+
+  if (total) {
+    renderStatisticsSummary(personalStatsSummary, [
+      makeStatisticsSummaryCard("出席番号", `${studentNumber}番`, `${total}件の記録を集計`),
+      makeStatisticsSummaryCard("期限内提出率", deadlineAverage, `○ ${totalCounts["○"]}回 / ${total}回`),
+      makeStatisticsSummaryCard("最終提出率", finalAverage, `○＋△ ${totalCounts["○"] + totalCounts["△"]}回 / ${total}回`)
+    ]);
+  } else {
+    renderStatisticsSummary(personalStatsSummary, []);
+  }
+
+  const titles = [...grouped.keys()].sort((a, b) => a.localeCompare(b, "ja"));
+  const passingRows = [];
+  const rows = titles.map((title) => {
+    const itemRecords = grouped.get(title);
+    const counts = countStudentStatuses(itemRecords, studentNumber);
+    const count = itemRecords.length;
+    const deadlineRate = count ? (counts["○"] / count) * 100 : 0;
+    const finalRate = count ? ((counts["○"] + counts["△"]) / count) * 100 : 0;
+    const judgedRate = goal.basis === "final" ? finalRate : deadlineRate;
+    passingRows.push(judgedRate >= goal.target);
+    return [
+      title,
+      `${count}件`,
+      counts["○"],
+      counts["△"],
+      counts["×"],
+      formatStatisticsRate(counts["○"], count),
+      formatStatisticsRate(counts["○"] + counts["△"], count)
+    ];
+  });
+  renderStatisticsTable(
+    personalStatsTableContainer,
+    ["提出物", "記録数", "○", "△", "×", "期限内", "最終"],
+    rows,
+    "この児童が対象となる記録はありません。出席番号やタグの条件を変更してください。",
+    passingRows
+  );
+}
+
+function renderClassStatistics() {
+  const title = statsClassTitleSelect.value || "__all__";
+  const goal = statisticsGoals.class;
+  const filteredRecords = getStatisticsFilteredRecords();
+  const matchingRecords = title === "__all__"
+    ? filteredRecords
+    : filteredRecords.filter((record) => record.title === title);
+  const tableHeaders = ["出席番号", "対象回数", "○", "△", "×", "期限内", "最終"];
+
+  if (!matchingRecords.length) {
+    renderStatisticsSummary(classStatsSummary, []);
+    renderStatisticsTable(
+      classStatsTableContainer,
+      tableHeaders,
+      [],
+      title === "__all__"
+        ? "集計対象の記録がありません。タグの条件を変更してください。"
+        : "選択した提出物に一致する記録はありません。タグの条件を変更してください。"
+    );
+    return;
+  }
+
+  const maxClassSize = Math.max(...matchingRecords.map((record) => record.classSize));
+  const rows = [];
+  const passingRows = [];
+  const studentRates = [];
+  for (let studentNumber = 1; studentNumber <= maxClassSize; studentNumber += 1) {
+    // 当時の学級人数に含まれていた記録だけを、この児童の分母にします。
+    const studentRecords = matchingRecords.filter((record) => studentNumber <= record.classSize);
+    if (!studentRecords.length) continue;
+    const counts = countStudentStatuses(studentRecords, studentNumber);
+    const denominator = studentRecords.length;
+    const deadlineRate = (counts["○"] / denominator) * 100;
+    const finalRate = ((counts["○"] + counts["△"]) / denominator) * 100;
+    const judgedRate = goal.basis === "final" ? finalRate : deadlineRate;
+    passingRows.push(judgedRate >= goal.target);
+    studentRates.push({ deadlineRate, finalRate });
+    rows.push([
+      `${studentNumber}番`,
+      `${denominator}件`,
+      counts["○"],
+      counts["△"],
+      counts["×"],
+      formatStatisticsRate(counts["○"], denominator),
+      formatStatisticsRate(counts["○"] + counts["△"], denominator)
+    ]);
+  }
+
+  const averageDeadline = studentRates.length
+    ? studentRates.reduce((sum, item) => sum + item.deadlineRate, 0) / studentRates.length
+    : 0;
+  const averageFinal = studentRates.length
+    ? studentRates.reduce((sum, item) => sum + item.finalRate, 0) / studentRates.length
+    : 0;
+  const formatAverage = (value) => `${Number(value.toFixed(1)).toLocaleString("ja-JP", { maximumFractionDigits: 1 })}%`;
+
+  renderStatisticsSummary(classStatsSummary, [
+    makeStatisticsSummaryCard(title === "__all__" ? "集計対象" : "集計する提出物", title === "__all__" ? "すべて" : title, `${matchingRecords.length}件の記録`),
+    makeStatisticsSummaryCard("期限内提出率・学級平均", formatAverage(averageDeadline), `${studentRates.length}人の児童別提出率の平均`),
+    makeStatisticsSummaryCard("最終提出率・学級平均", formatAverage(averageFinal), "○と△を提出済みとして計算")
+  ]);
+  renderStatisticsTable(
+    classStatsTableContainer,
+    tableHeaders,
+    rows,
+    "集計できる児童がいません。",
+    passingRows
+  );
+}
+
+function saveStatisticsGoal(mode) {
+  const isPersonal = mode === "personal";
+  const targetInput = isPersonal ? personalStatsGoalInput : classStatsGoalInput;
+  const basisInput = isPersonal ? personalStatsGoalBasis : classStatsGoalBasis;
+  const targetText = targetInput.value.trim();
+  const target = Number(targetText);
+  if (!targetText || !Number.isFinite(target) || target < 0 || target > 100) {
+    targetInput.value = String(statisticsGoals[mode].target);
+    showToast("目標値は0～100の範囲で入力してください。");
+    return;
+  }
+
+  const nextGoals = cloneStatisticsGoals();
+  nextGoals[mode] = {
+    target: Math.round(target),
+    basis: basisInput.value === "final" ? "final" : "deadline"
+  };
+  const nextSettings = {
+    classSize: defaultClassSize,
+    soundEnabled,
+    soundVolume,
+    compactMode,
+    titleTemplates: cloneTitleTemplates(titleTemplates),
+    tagNames: [...tagNames],
+    statisticsGoals: nextGoals
+  };
+  if (!saveSettings(nextSettings)) return;
+  statisticsGoals = nextGoals;
+  targetInput.value = String(statisticsGoals[mode].target);
+  renderStatisticsResults();
+  showToast("目標値を保存しました。");
+}
+
+function renderStatisticsResults() {
+  if (statisticsMode === "personal") renderPersonalStatistics();
+  else renderClassStatistics();
+}
+
+function renderStatistics() {
+  statisticsRecordCount.textContent = `${records.length}件の記録`;
+  updateStatisticsSelectOptions();
+  renderStatisticsTagChoices();
+  const isPersonal = statisticsMode === "personal";
+  personalStatsGoalInput.value = String(statisticsGoals.personal.target);
+  personalStatsGoalBasis.value = statisticsGoals.personal.basis;
+  classStatsGoalInput.value = String(statisticsGoals.class.target);
+  classStatsGoalBasis.value = statisticsGoals.class.basis;
+  personalStatsControls.classList.toggle("hidden", !isPersonal);
+  classStatsControls.classList.toggle("hidden", isPersonal);
+  personalStatsPanel.classList.toggle("hidden", !isPersonal);
+  classStatsPanel.classList.toggle("hidden", isPersonal);
+  document.getElementById("personalStatsTab").classList.toggle("is-active", isPersonal);
+  document.getElementById("classStatsTab").classList.toggle("is-active", !isPersonal);
+  document.getElementById("personalStatsTab").setAttribute("aria-pressed", String(isPersonal));
+  document.getElementById("classStatsTab").setAttribute("aria-pressed", String(!isPersonal));
+  renderStatisticsResults();
+}
+
+function setStatisticsTagMode(mode) {
+  statisticsTagMode = mode === "and" ? "and" : "or";
+  renderStatisticsTagChoices();
+  renderStatisticsResults();
 }
 
 function openNewCheck() {
@@ -1468,7 +2436,13 @@ function openSettings() {
     return;
   }
   // チェック画面から設定へ移る場合、編集中の内容を先に保存します。
-  if (!checkScreen.classList.contains("hidden")) flushCurrentCheckAutoSave();
+  if (!checkScreen.classList.contains("hidden")) {
+    flushCurrentCheckAutoSave();
+    if (lastCurrentSaveFailed) {
+      showToast("記録を保存できなかったため、設定画面へ移動できません。保存領域を確認してください。");
+      return;
+    }
+  }
   settingsReturnScreen = checkScreen.classList.contains("hidden") ? "home" : "check";
   draftTitleTemplates = cloneTitleTemplates(titleTemplates);
   draftTagNames = [...tagNames];
@@ -1498,7 +2472,8 @@ function applyDraftSettings({ notify = false, allowInvalidClassSize = false } = 
     soundVolume: Number(soundVolumeInput.value),
     compactMode,
     titleTemplates: cloneTitleTemplates(draftTitleTemplates),
-    tagNames: [...draftTagNames]
+    tagNames: [...draftTagNames],
+    statisticsGoals: cloneStatisticsGoals()
   };
   if (!saveSettings(nextSettings)) return false;
 
@@ -2056,7 +3031,29 @@ document.addEventListener("keydown", (event) => {
 });
 
 document.getElementById("newRecordButton").addEventListener("click", openNewCheck);
+document.getElementById("openStatisticsButton").addEventListener("click", openStatisticsScreen);
+document.getElementById("backFromStatisticsButton").addEventListener("click", () => showScreen("home"));
+document.getElementById("personalStatsTab").addEventListener("click", () => setStatisticsMode("personal"));
+document.getElementById("classStatsTab").addEventListener("click", () => setStatisticsMode("class"));
+statsStudentSelect.addEventListener("change", renderStatisticsResults);
+statsPersonalTitleFilter.addEventListener("change", renderStatisticsResults);
+statsClassTitleSelect.addEventListener("change", renderStatisticsResults);
+personalStatsGoalInput.addEventListener("change", () => saveStatisticsGoal("personal"));
+personalStatsGoalBasis.addEventListener("change", () => saveStatisticsGoal("personal"));
+classStatsGoalInput.addEventListener("change", () => saveStatisticsGoal("class"));
+classStatsGoalBasis.addEventListener("change", () => saveStatisticsGoal("class"));
+statsTagMatchOrButton.addEventListener("click", () => setStatisticsTagMode("or"));
+statsTagMatchAndButton.addEventListener("click", () => setStatisticsTagMode("and"));
 document.getElementById("openRecordsButton").addEventListener("click", openRecordsScreen);
+document.getElementById("openDataManagementButton").addEventListener("click", openDataManagementScreen);
+document.getElementById("backFromDataButton").addEventListener("click", () => showScreen("home"));
+document.getElementById("exportCsvButton").addEventListener("click", exportRecordsCsv);
+document.getElementById("exportFullBackupButton").addEventListener("click", () => downloadFullBackup());
+csvImportFileInput.addEventListener("change", handleCsvFileSelection);
+csvImportMode.addEventListener("change", renderCsvImportPreview);
+applyCsvImportButton.addEventListener("click", applyCsvImport);
+jsonRestoreFileInput.addEventListener("change", handleJsonRestoreFileSelection);
+applyJsonRestoreButton.addEventListener("click", applyFullJsonRestore);
 document.getElementById("backToHomeFromRecords").addEventListener("click", () => showScreen("home"));
 document.getElementById("backToHomeFromCheck").addEventListener("click", leaveCheckScreen);
 recordSearchTitle.addEventListener("input", renderAllRecords);
@@ -2088,7 +3085,7 @@ document.getElementById("todayMonthButton").addEventListener("click", jumpCalend
 
 displayModeButton.addEventListener("click", () => {
   const nextMode = !compactMode;
-  const saved = saveSettings({ classSize: defaultClassSize, soundEnabled, soundVolume, compactMode: nextMode, titleTemplates, tagNames });
+  const saved = saveSettings({ classSize: defaultClassSize, soundEnabled, soundVolume, compactMode: nextMode, titleTemplates, tagNames, statisticsGoals: cloneStatisticsGoals() });
   compactMode = nextMode;
   applyDisplayMode();
   if (saved) showToast(compactMode ? "コンパクト表示に切り替えました" : "標準表示に切り替えました");
@@ -2220,6 +3217,7 @@ renderTitleTemplateButtons();
 renderRecordTagChoices();
 updateStudentStatusFilterEnabled();
 updateTagSearchModeUi();
+renderStatistics();
 showRecentRecords();
 setRecordDate(getTodayDateKey());
 renderCalendar();
