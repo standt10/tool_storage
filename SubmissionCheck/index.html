@@ -19,9 +19,17 @@
             <p class="brand-subtitle">日々の提出状況を記録・確認</p>
           </div>
         </div>
-        <button class="settings-button" type="button" data-open-settings>
-          <span aria-hidden="true">⚙</span><span>設定</span>
-        </button>
+        <div class="header-actions home-header-actions">
+          <button class="primary-button stats-open-button" id="openStatisticsButton" type="button" aria-label="提出率の集計を開く" title="提出率の集計">
+            <span aria-hidden="true">▥</span><span>提出率の集計</span>
+          </button>
+          <button class="primary-button data-management-open-button" id="openDataManagementButton" type="button" aria-label="データ管理を開く" title="データ管理">
+            <span aria-hidden="true">⇧</span><span>データ管理</span>
+          </button>
+          <button class="settings-button" type="button" data-open-settings>
+            <span aria-hidden="true">⚙</span><span>設定</span>
+          </button>
+        </div>
       </header>
 
       <div class="home-layout">
@@ -273,7 +281,177 @@
       </section>
     </section>
 
-    <!-- ④ 設定画面 -->
+    <!-- ⑤ 提出率の集計画面 -->
+    <section class="screen statistics-screen hidden" id="statisticsScreen" aria-label="提出率の集計">
+      <header class="topbar statistics-topbar">
+        <button class="back-button" id="backFromStatisticsButton" type="button"><span aria-hidden="true">‹</span> トップへ</button>
+        <div class="check-heading">
+          <h1>提出率の集計</h1>
+          <p class="brand-subtitle">保存した記録から、期限内と最終の提出率を確認します。</p>
+        </div>
+        <span class="section-count" id="statisticsRecordCount">0件の記録</span>
+      </header>
+
+      <div class="stats-mode-tabs" role="group" aria-label="集計方法">
+        <button class="stats-mode-button is-active" id="personalStatsTab" type="button" aria-pressed="true">個人別集計</button>
+        <button class="stats-mode-button" id="classStatsTab" type="button" aria-pressed="false">全体集計</button>
+      </div>
+
+      <section class="home-card stats-filter-card" aria-label="集計条件">
+        <div class="stats-controls" id="personalStatsControls">
+          <label class="records-filter-field">
+            <span class="field-label">出席番号</span>
+            <select class="records-search-input" id="statsStudentSelect"></select>
+          </label>
+          <label class="records-filter-field">
+            <span class="field-label">提出物</span>
+            <select class="records-search-input" id="statsPersonalTitleFilter">
+              <option value="__all__">すべて</option>
+            </select>
+          </label>
+          <div class="stats-goal-controls" aria-label="個人別集計の目標設定">
+            <label class="records-filter-field">
+              <span class="field-label">目標値（％）</span>
+              <input class="records-search-input" id="personalStatsGoalInput" type="number" min="0" max="100" step="1" value="80" inputmode="numeric">
+            </label>
+            <label class="records-filter-field">
+              <span class="field-label">合格判定の基準</span>
+              <select class="records-search-input" id="personalStatsGoalBasis">
+                <option value="deadline">期限内提出率</option>
+                <option value="final">最終提出率</option>
+              </select>
+            </label>
+          </div>
+        </div>
+        <div class="stats-controls hidden" id="classStatsControls">
+          <label class="records-filter-field stats-class-title-field">
+            <span class="field-label">集計する提出物</span>
+            <select class="records-search-input" id="statsClassTitleSelect">
+              <option value="__all__">すべて</option>
+            </select>
+          </label>
+          <div class="stats-goal-controls" aria-label="全体集計の目標設定">
+            <label class="records-filter-field">
+              <span class="field-label">目標値（％）</span>
+              <input class="records-search-input" id="classStatsGoalInput" type="number" min="0" max="100" step="1" value="80" inputmode="numeric">
+            </label>
+            <label class="records-filter-field">
+              <span class="field-label">合格判定の基準</span>
+              <select class="records-search-input" id="classStatsGoalBasis">
+                <option value="deadline">期限内提出率</option>
+                <option value="final">最終提出率</option>
+              </select>
+            </label>
+          </div>
+        </div>
+        <p class="stats-goal-note">選択した基準の提出率が目標値以上の行を、薄い緑色で表示します。目標値は集計方法ごとに保存されます。</p>
+        <div class="stats-tag-filter">
+          <div class="records-tag-filter-heading">
+            <strong>タグで集計対象を絞り込む</strong>
+            <span class="input-note" id="statsTagMatchDescription">OR検索：選択したタグのいずれかを含む記録</span>
+            <div class="tag-match-toggle" role="group" aria-label="集計タグの検索方法">
+              <button class="tag-match-button is-active" id="statsTagMatchOrButton" type="button" aria-pressed="true">OR検索</button>
+              <button class="tag-match-button" id="statsTagMatchAndButton" type="button" aria-pressed="false">AND検索</button>
+            </div>
+          </div>
+          <div class="records-tag-choices" id="statsTagChoices"></div>
+        </div>
+        <p class="stats-filter-note">同じタイトルの記録をまとめて計算します。選択した出席番号が当時の学級人数に含まれない記録は、その児童の集計対象外です。</p>
+      </section>
+
+      <section class="stats-results-panel" id="personalStatsPanel" aria-label="個人別集計結果">
+        <div class="stats-summary" id="personalStatsSummary"></div>
+        <div class="home-card stats-table-card">
+          <div class="section-heading compact-heading">
+            <div><h2>提出物ごとの提出率</h2><p>同じタイトルの記録をまとめた結果です。</p></div>
+          </div>
+          <div class="stats-table-container" id="personalStatsTableContainer"></div>
+        </div>
+      </section>
+
+      <section class="stats-results-panel hidden" id="classStatsPanel" aria-label="全体集計結果">
+        <div class="stats-summary" id="classStatsSummary"></div>
+        <div class="home-card stats-table-card">
+          <div class="section-heading compact-heading">
+            <div><h2>出席番号ごとの提出率</h2><p>選択した提出物またはすべての提出物について、児童ごとの結果を表示します。</p></div>
+          </div>
+          <div class="stats-table-container" id="classStatsTableContainer"></div>
+        </div>
+      </section>
+    </section>
+
+    <!-- ⑥ データ管理画面 -->
+    <section class="screen data-screen hidden" id="dataScreen" aria-label="データ管理">
+      <header class="topbar data-topbar">
+        <button class="back-button" id="backFromDataButton" type="button"><span aria-hidden="true">‹</span> トップへ</button>
+        <div class="check-heading">
+          <h1>データ管理</h1>
+          <p class="brand-subtitle">CSVで記録を移行し、バックアップで設定と記録をまとめて保護します。</p>
+        </div>
+        <span class="section-count" id="dataRecordCount">0件の記録</span>
+      </header>
+
+      <div class="data-management-grid">
+        <section class="home-card data-card">
+          <div class="section-heading">
+            <div><h2>CSV出力</h2><p>保存した提出記録をExcelで扱えるCSV形式で書き出します。</p></div>
+            <span class="data-card-icon" aria-hidden="true">⇩</span>
+          </div>
+          <ul class="data-feature-list">
+            <li>日付・タイトル・学級人数・タグ・出席番号ごとの状態を出力</li>
+            <li>識別IDとピン留め状態も保存</li>
+            <li>Excelで開きやすいUTF-8（BOM付き）</li>
+          </ul>
+          <button class="primary-button data-action-button" id="exportCsvButton" type="button">CSVをダウンロード</button>
+          <p class="input-note" id="csvExportNote">記録0件でも、見出し行のCSVを出力できます。</p>
+        </section>
+
+        <section class="home-card data-card">
+          <div class="section-heading">
+            <div><h2>CSV読み込み</h2><p>別のPCで出力したCSVを取り込みます。</p></div>
+            <span class="data-card-icon" aria-hidden="true">⇧</span>
+          </div>
+          <label class="records-filter-field data-mode-field">
+            <span class="field-label">読み込み方法</span>
+            <select class="records-search-input" id="csvImportMode">
+              <option value="merge">追加・統合（現在の記録を残す）</option>
+              <option value="replace">完全復元（記録を入れ替える）</option>
+            </select>
+          </label>
+          <label class="field-label data-file-label" for="csvImportFileInput">CSVファイル</label>
+          <input class="data-file-input" id="csvImportFileInput" type="file" accept=".csv,text/csv">
+          <p class="input-note">追加・統合では、同じ識別IDの記録は重複登録せず、現在の記録を優先します。CSVには設定情報は含まれません。</p>
+          <div class="data-import-preview hidden" id="csvImportPreview" aria-live="polite"></div>
+          <button class="primary-button data-action-button" id="applyCsvImportButton" type="button" disabled>CSVを読み込む</button>
+        </section>
+
+        <section class="home-card data-card data-backup-card">
+          <div class="section-heading">
+            <div><h2>完全バックアップ・復元</h2><p>設定と記録を一つのJSONファイルにまとめて保存します。</p></div>
+            <span class="data-card-icon" aria-hidden="true">⬡</span>
+          </div>
+          <div class="backup-action-grid">
+            <div class="backup-action">
+              <strong>バックアップ</strong>
+              <p>学級人数・音量・表示設定・定型タイトル・タグ・全記録をJSONファイルに保存します。</p>
+              <button class="primary-button data-action-button" id="exportFullBackupButton" type="button">完全バックアップをダウンロード</button>
+            </div>
+            <div class="backup-action">
+              <strong>復元</strong>
+              <p>バックアップファイルから設定と記録をまとめてJSONファイルから復元します。</p>
+              <label class="field-label data-file-label" for="jsonRestoreFileInput">バックアップファイル</label>
+              <input class="data-file-input" id="jsonRestoreFileInput" type="file" accept=".json,application/json">
+              <div class="data-import-preview hidden" id="jsonRestorePreview" aria-live="polite"></div>
+              <button class="danger-outline-button data-action-button" id="applyJsonRestoreButton" type="button" disabled>設定と記録を復元</button>
+            </div>
+          </div>
+          <p class="data-safety-note">完全復元やCSVの完全復元を実行する前に、現在の設定と記録をJSONファイルとして自動ダウンロードします。念のため、ダウンロードしたバックアップファイルも大切に保管してください。</p>
+        </section>
+      </div>
+      <p class="home-footnote">CSVは提出記録の受け渡し用、JSONは設定を含むアプリ全体のバックアップ用です。</p>
+    </section>
+
+    <!-- ⑤ 設定画面 -->
     <section class="screen settings-screen hidden" id="settingsScreen" aria-label="設定">
       <header class="topbar settings-topbar">
         <button class="back-button" id="backFromSettingsButton" type="button"><span aria-hidden="true">‹</span> 戻る</button>
