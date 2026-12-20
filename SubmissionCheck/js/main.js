@@ -73,6 +73,11 @@ const classStatsSummary = document.getElementById("classStatsSummary");
 const personalStatsTableContainer = document.getElementById("personalStatsTableContainer");
 const classStatsTableContainer = document.getElementById("classStatsTableContainer");
 const statisticsRecordCount = document.getElementById("statisticsRecordCount");
+const statsStartDate = document.getElementById("statsStartDate");
+const statsEndDate = document.getElementById("statsEndDate");
+const statsPeriodNote = document.getElementById("statsPeriodNote");
+const statsPeriodPresetButtons = document.querySelectorAll("[data-stat-period]");
+const backToSearchFromCheck = document.getElementById("backToSearchFromCheck");
 const allRecordsTotal = document.getElementById("allRecordsTotal");
 const dataRecordCount = document.getElementById("dataRecordCount");
 const csvImportMode = document.getElementById("csvImportMode");
@@ -943,7 +948,7 @@ function flushCurrentCheckAutoSave() {
   return persistCurrentCheck();
 }
 
-function leaveCheckScreen() {
+function leaveCheckScreen(destinationOverride = null) {
   const changed = flushCurrentCheckAutoSave();
   // 保存に失敗した場合はチェック画面に留まり、入力内容を失わないようにします。
   if (lastCurrentSaveFailed) {
@@ -953,7 +958,7 @@ function leaveCheckScreen() {
   if (isListening || isStarting || isStopping) stopListening("画面を移動しました。音声入力を停止しました。");
   const hadSavedRecord = Boolean(currentRecordId);
   const hadChanges = currentCheckTouched;
-  const destination = checkReturnScreen;
+  const destination = destinationOverride || checkReturnScreen;
   showScreen(destination);
   currentCheckTouched = false;
   if (hadSavedRecord) showToast(changed ? "変更を自動保存しました。" : "記録は自動保存済みです。");
@@ -1977,6 +1982,7 @@ function showScreen(screenName) {
   statisticsScreen.classList.toggle("hidden", screenName !== "statistics");
   if (screenName === "check") {
     applyDisplayMode();
+    backToSearchFromCheck.classList.toggle("hidden", checkReturnScreen !== "records");
     requestAnimationFrame(() => numberGrid.focus?.());
   }
   if (screenName === "home") {
@@ -2010,6 +2016,7 @@ function openStatisticsScreen() {
       return;
     }
   }
+  resetStatisticsPeriod();
   showScreen("statistics");
 }
 
@@ -2114,12 +2121,103 @@ function updateStatisticsSelectOptions() {
 
 function getStatisticsFilteredRecords() {
   const selectedTags = [...selectedStatisticsTags];
+  const startDate = statsStartDate.value;
+  const endDate = statsEndDate.value;
+  if (startDate && endDate && startDate > endDate) return [];
+
   return records.filter((record) => {
+    if (startDate && record.date < startDate) return false;
+    if (endDate && record.date > endDate) return false;
     if (!selectedTags.length) return true;
     return statisticsTagMode === "and"
       ? selectedTags.every((tag) => record.tags.includes(tag))
       : selectedTags.some((tag) => record.tags.includes(tag));
   });
+}
+
+function dateToLocalKey(date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function addDaysToLocalDate(date, days) {
+  const result = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 12);
+  result.setDate(result.getDate() + days);
+  return result;
+}
+
+function subtractOneCalendarMonth(date) {
+  const year = date.getFullYear();
+  const month = date.getMonth() - 1;
+  const day = date.getDate();
+  const firstOfTargetMonth = new Date(year, month, 1, 12);
+  const lastDay = new Date(firstOfTargetMonth.getFullYear(), firstOfTargetMonth.getMonth() + 1, 0, 12).getDate();
+  return new Date(firstOfTargetMonth.getFullYear(), firstOfTargetMonth.getMonth(), Math.min(day, lastDay), 12);
+}
+
+function setStatisticsPeriod(startDate, endDate, preset = "") {
+  statsStartDate.value = startDate || "";
+  statsEndDate.value = endDate || "";
+  for (const button of statsPeriodPresetButtons) {
+    const active = button.dataset.statPeriod === preset;
+    button.classList.toggle("is-active", active);
+    button.setAttribute("aria-pressed", String(active));
+  }
+  updateStatisticsPeriodNote();
+  renderStatisticsResults();
+}
+
+function resetStatisticsPeriod() {
+  // 期間指定は一時的な条件とし、集計画面を開くたびに全期間へ戻します。
+  setStatisticsPeriod("", "", "all");
+}
+
+function applyStatisticsPeriodPreset(preset) {
+  const today = new Date();
+  const todayKey = dateToLocalKey(today);
+  let start = "";
+  let end = "";
+
+  if (preset === "week1") {
+    start = dateToLocalKey(addDaysToLocalDate(today, -6));
+    end = todayKey;
+  } else if (preset === "week2") {
+    start = dateToLocalKey(addDaysToLocalDate(today, -13));
+    end = todayKey;
+  } else if (preset === "month1") {
+    start = dateToLocalKey(subtractOneCalendarMonth(today));
+    end = todayKey;
+  } else if (["term1", "term2", "term3"].includes(preset)) {
+    // 4月始まりの年度で学期を判定します。1～3月は前年度の3学期です。
+    const academicYear = today.getMonth() >= 3 ? today.getFullYear() : today.getFullYear() - 1;
+    if (preset === "term1") {
+      start = `${academicYear}-04-01`;
+      end = `${academicYear}-07-31`;
+    } else if (preset === "term2") {
+      start = `${academicYear}-09-01`;
+      end = `${academicYear}-12-31`;
+    } else {
+      start = `${academicYear + 1}-01-01`;
+      end = `${academicYear + 1}-03-31`;
+    }
+  }
+  setStatisticsPeriod(start, end, preset);
+}
+
+function updateStatisticsPeriodNote() {
+  const start = statsStartDate.value;
+  const end = statsEndDate.value;
+  statsPeriodNote.classList.remove("is-error");
+  if (start && end && start > end) {
+    statsPeriodNote.textContent = "開始日は終了日以前の日付にしてください。結果は表示されません。";
+    statsPeriodNote.classList.add("is-error");
+  } else if (!start && !end) {
+    statsPeriodNote.textContent = "全期間を集計します。期間指定は保存されません。";
+  } else {
+    statsPeriodNote.textContent = `${start || "開始日の指定なし"} ～ ${end || "終了日の指定なし"}（期間指定は保存されません）`;
+  }
 }
 
 function formatStatisticsRate(numerator, denominator) {
@@ -2376,6 +2474,9 @@ function saveStatisticsGoal(mode) {
 }
 
 function renderStatisticsResults() {
+  updateStatisticsPeriodNote();
+  const filteredCount = getStatisticsFilteredRecords().length;
+  statisticsRecordCount.textContent = `${filteredCount}件を集計対象`;
   if (statisticsMode === "personal") renderPersonalStatistics();
   else renderClassStatistics();
 }
@@ -3044,6 +3145,11 @@ classStatsGoalInput.addEventListener("change", () => saveStatisticsGoal("class")
 classStatsGoalBasis.addEventListener("change", () => saveStatisticsGoal("class"));
 statsTagMatchOrButton.addEventListener("click", () => setStatisticsTagMode("or"));
 statsTagMatchAndButton.addEventListener("click", () => setStatisticsTagMode("and"));
+statsStartDate.addEventListener("change", () => setStatisticsPeriod(statsStartDate.value, statsEndDate.value, ""));
+statsEndDate.addEventListener("change", () => setStatisticsPeriod(statsStartDate.value, statsEndDate.value, ""));
+for (const button of statsPeriodPresetButtons) {
+  button.addEventListener("click", () => applyStatisticsPeriodPreset(button.dataset.statPeriod));
+}
 document.getElementById("openRecordsButton").addEventListener("click", openRecordsScreen);
 document.getElementById("openDataManagementButton").addEventListener("click", openDataManagementScreen);
 document.getElementById("backFromDataButton").addEventListener("click", () => showScreen("home"));
@@ -3055,7 +3161,8 @@ applyCsvImportButton.addEventListener("click", applyCsvImport);
 jsonRestoreFileInput.addEventListener("change", handleJsonRestoreFileSelection);
 applyJsonRestoreButton.addEventListener("click", applyFullJsonRestore);
 document.getElementById("backToHomeFromRecords").addEventListener("click", () => showScreen("home"));
-document.getElementById("backToHomeFromCheck").addEventListener("click", leaveCheckScreen);
+document.getElementById("backToHomeFromCheck").addEventListener("click", () => leaveCheckScreen("home"));
+backToSearchFromCheck.addEventListener("click", () => leaveCheckScreen("records"));
 recordSearchTitle.addEventListener("input", renderAllRecords);
 recordSearchDate.addEventListener("change", renderAllRecords);
 recordSearchNumber.addEventListener("input", () => {
