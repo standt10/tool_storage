@@ -116,7 +116,10 @@
     <!-- ② 提出物チェック画面 -->
     <section class="screen check-screen hidden" id="checkScreen" aria-label="提出物チェック">
       <header class="topbar check-topbar">
-        <button class="back-button" id="backToHomeFromCheck" type="button"><span aria-hidden="true">‹</span> トップへ</button>
+        <div class="check-back-actions">
+          <button class="back-button" id="backToHomeFromCheck" type="button"><span aria-hidden="true">‹</span> トップへ</button>
+          <button class="back-button hidden" id="backToSearchFromCheck" type="button"><span aria-hidden="true">‹</span> 検索に戻る</button>
+        </div>
         <div class="check-heading">
           <h1>提出物チェック</h1>
           <p class="brand-subtitle">提出状況を確認します</p>
@@ -342,6 +345,32 @@
                 <option value="final">最終提出率</option>
               </select>
             </label>
+          </div>
+        </div>
+        <div class="stats-period-filter" aria-label="集計期間">
+          <div class="stats-period-heading">
+            <strong>集計期間</strong>
+            <span class="input-note" id="statsPeriodNote">全期間を集計します。期間指定は保存されません。</span>
+          </div>
+          <div class="stats-period-dates">
+            <label class="records-filter-field">
+              <span class="field-label">開始日</span>
+              <input class="records-search-input" id="statsStartDate" type="date">
+            </label>
+            <span class="stats-period-separator" aria-hidden="true">～</span>
+            <label class="records-filter-field">
+              <span class="field-label">終了日</span>
+              <input class="records-search-input" id="statsEndDate" type="date">
+            </label>
+          </div>
+          <div class="stats-period-presets" role="group" aria-label="集計期間の定型選択">
+            <button class="stats-period-button is-active" type="button" data-stat-period="all" aria-pressed="true">全期間</button>
+            <button class="stats-period-button" type="button" data-stat-period="week1" aria-pressed="false">直近1週間</button>
+            <button class="stats-period-button" type="button" data-stat-period="week2" aria-pressed="false">直近2週間</button>
+            <button class="stats-period-button" type="button" data-stat-period="month1" aria-pressed="false">直近1か月</button>
+            <button class="stats-period-button" type="button" data-stat-period="term1" aria-pressed="false">1学期</button>
+            <button class="stats-period-button" type="button" data-stat-period="term2" aria-pressed="false">2学期</button>
+            <button class="stats-period-button" type="button" data-stat-period="term3" aria-pressed="false">3学期</button>
           </div>
         </div>
         <p class="stats-goal-note">選択した基準の提出率が目標値以上の行を、薄い緑色で表示します。目標値は集計方法ごとに保存されます。</p>
