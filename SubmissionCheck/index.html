@@ -3,61 +3,106 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#f6f7fb">
+  <meta name="theme-color" content="#f3f5f8">
   <title>提出物チェック</title>
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
   <main class="app">
     <header class="topbar">
-      <h1>提出物チェック</h1>
-      <button class="settings-button" id="openSettings" type="button" aria-label="設定を開く">
-        <span aria-hidden="true">⚙</span> 設定
-      </button>
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">✓</div>
+        <div>
+          <h1>提出物チェック</h1>
+          <p class="brand-subtitle">クラスの提出状況をかんたん確認</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button class="display-mode-button" id="toggleDisplayMode" type="button" aria-pressed="false" aria-label="コンパクト表示に切り替える">
+          <span class="display-mode-icon" aria-hidden="true">▦</span>
+          <span id="displayModeButtonText">コンパクト表示</span>
+        </button>
+        <button class="settings-button" id="openSettings" type="button" aria-label="設定を開く">
+          <span class="settings-icon" aria-hidden="true">⚙</span>
+          <span>設定</span>
+        </button>
+      </div>
     </header>
 
     <section class="panel" aria-label="提出状況">
       <div class="summary">
         <div class="summary-main" id="submittedCount">提出 0 / 25人</div>
         <div class="summary-detail" aria-live="polite">
-          <span id="completeCount">○ 0人</span>
-          <span id="otherCount">△ 0人</span>
-          <span id="notSubmittedCount">× 25人</span>
+          <span class="summary-chip chip-complete" id="completeCount">○ 0人</span>
+          <span class="summary-chip chip-other" id="otherCount">△ 0人</span>
+          <span class="summary-chip chip-pending" id="notSubmittedCount">× 25人</span>
         </div>
       </div>
-      <div class="progress-track" aria-label="提出率">
+
+      <div class="progress-track" role="progressbar" aria-label="提出率" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
         <div class="progress-fill" id="progressFill"></div>
       </div>
 
-      <div class="voice-controls">
+      <div class="voice-area">
         <button class="voice-button" id="voiceButton" type="button">
-          <span aria-hidden="true">🎙</span>
+          <span class="mic-icon" aria-hidden="true">🎙</span>
           <span id="voiceButtonText">音声入力を開始</span>
         </button>
-        <div class="voice-status" id="voiceStatus" role="status" aria-live="polite">
-          1〜45の番号を1つずつ読み上げてください。番号の間を少し空けてください。「番」は不要です。
+        <div class="voice-message" aria-live="polite">
+          <div class="voice-status" id="voiceStatus" role="status">音声入力を開始できます。</div>
+          <div class="voice-recognition" id="voiceRecognition">認識結果：まだありません</div>
+          <div class="voice-hint">数字＋「番」で読み上げると認識されやすくなります。</div>
         </div>
       </div>
 
       <div class="number-grid" id="numberGrid" aria-label="出席番号"></div>
 
       <div class="legend" aria-label="色の意味">
-        <span class="legend-item"><span class="swatch yellow"></span> ○ 提出済み</span>
-        <span class="legend-item"><span class="swatch gray"></span> × 未提出</span>
-        <span class="legend-item"><span class="swatch green"></span> △ その他</span>
+        <span class="legend-item"><span class="swatch swatch-yellow"></span>○ 提出済み</span>
+        <span class="legend-item"><span class="swatch swatch-gray"></span>× 未提出</span>
+        <span class="legend-item"><span class="swatch swatch-green"></span>△ その他</span>
       </div>
     </section>
 
-    <p class="help">シングルクリック：灰色 ⇄ 黄色　 ダブルクリック：灰色 ⇄ 緑色</p>
+    <p class="help">シングルクリック：灰色 ⇄ 黄色　　ダブルクリック：灰色 ⇄ 緑色</p>
   </main>
 
   <dialog id="settingsDialog" aria-labelledby="settingsTitle">
     <form class="dialog-content" id="settingsForm">
-      <h2 id="settingsTitle">設定</h2>
-      <p class="dialog-description">学級の人数を設定します。保存した人数は、次回アプリを開いたときも引き継がれます。</p>
+      <div class="dialog-heading">
+        <div class="dialog-mark" aria-hidden="true">⚙</div>
+        <div>
+          <h2 id="settingsTitle">設定</h2>
+          <p>学級の人数と認識音を設定します。</p>
+        </div>
+      </div>
       <label class="field-label" for="classSizeInput">学級の人数</label>
-      <input class="number-input" id="classSizeInput" name="classSize" type="number" min="1" max="45" step="1" required>
-      <p class="input-note">1〜45人で設定できます。</p>
+      <div class="number-input-wrap">
+        <input class="number-input" id="classSizeInput" name="classSize" type="number" min="1" max="45" step="1" required>
+        <span>人</span>
+      </div>
+      <p class="input-note">1〜45人で設定できます。人数を変更すると提出状況はすべて未提出に戻ります。</p>
+
+      <div class="settings-divider"></div>
+      <div class="sound-setting-heading">
+        <div>
+          <div class="field-label sound-label">音声認識のお知らせ音</div>
+          <p class="sound-description">番号を反映できたときと、番号を読み取れなかったときに音でお知らせします。</p>
+        </div>
+        <label class="switch-label" for="soundEnabledInput">
+          <input id="soundEnabledInput" type="checkbox" checked>
+          <span>鳴らす</span>
+        </label>
+      </div>
+      <div class="volume-row">
+        <label class="field-label volume-label" for="soundVolumeInput">音量</label>
+        <input class="volume-slider" id="soundVolumeInput" type="range" min="0" max="100" step="5" value="35">
+        <output class="volume-value" id="soundVolumeValue" for="soundVolumeInput">35%</output>
+      </div>
+      <div class="sound-preview-row">
+        <span class="input-note">成功音は高め、失敗音は低めの短い音です。</span>
+        <button class="preview-button" id="previewSoundButton" type="button">成功音を試聴</button>
+      </div>
       <div class="dialog-actions">
         <button class="secondary-button" id="cancelSettings" type="button">キャンセル</button>
         <button class="primary-button" type="submit">保存する</button>
