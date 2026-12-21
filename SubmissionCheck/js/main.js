@@ -156,6 +156,14 @@ let tagSearchMode = "or";
 let statisticsMode = "personal";
 let selectedStatisticsTags = new Set();
 let statisticsTagMode = "or";
+// クイック編集の表示対象は、現在の画面表示中だけ保持します。
+let quickEditMode = "both";
+const quickEditClickTimers = new Map();
+const quickEditClickStarts = new Map();
+// クリック直後の色をすぐ画面へ反映し、ダブルクリック判定中も表示を保ちます。
+const quickEditClickPreviewStatuses = new Map();
+// クイック編集で黄色にした番号は、同じ画面にいる間だけ一覧に残します。
+const quickEditYellowVisible = new Set();
 let pendingCsvImport = null;
 let pendingJsonRestore = null;
 let calendarYear = new Date().getFullYear();
@@ -1016,6 +1024,142 @@ function updateHomeRecordViews() {
   renderRecentRecords(visibleRecords, selectedCalendarDate ? "この日の記録はまだありません" : "記録はまだありません", "recent");
 }
 
+function renderQuickEditModeControls() {
+  document.querySelectorAll("[data-quick-edit-mode]").forEach((button) => {
+    const active = button.dataset.quickEditMode === quickEditMode;
+    button.classList.toggle("is-active", active);
+    button.setAttribute("aria-pressed", String(active));
+  });
+}
+
+function setQuickEditMode(mode) {
+  quickEditMode = mode === "gray" ? "gray" : "both";
+  renderQuickEditModeControls();
+  updateHomeRecordViews();
+  if (!recordsScreen.classList.contains("hidden")) renderAllRecords();
+}
+
+function commitQuickEditStatus(recordId, number, nextStatus) {
+  const target = records.find((record) => record.id === recordId);
+  if (!target || number < 1 || number > target.classSize) return;
+  if (target.status[number] === nextStatus) return;
+
+  // 一覧上の提出状況だけを更新します。updatedAtは変えず、最近の記録や検索結果の並び順を維持します。
+  const nextRecords = records.map((record) => {
+    if (record.id !== recordId) return record;
+    return {
+      ...record,
+      status: { ...record.status, [number]: nextStatus }
+    };
+  });
+
+  if (!persistRecords(nextRecords)) return;
+  records = nextRecords;
+  const visibleKey = `${recordId}:${number}`;
+  if (nextStatus === "○") quickEditYellowVisible.add(visibleKey);
+  else quickEditYellowVisible.delete(visibleKey);
+  updateHomeRecordViews();
+  if (!recordsScreen.classList.contains("hidden")) renderAllRecords();
+}
+
+function applyQuickEditNumberButtonStatus(button, status, number) {
+  if (!button) return;
+  button.classList.remove("status-○", "status-△", "status-×");
+  button.classList.add(statusClass(status));
+  button.setAttribute("aria-label", `${number}番、${statusLabel(status)}。シングルクリックで黄色と灰色を切り替え、ダブルクリックで緑色と灰色を切り替え`);
+  button.setAttribute("aria-pressed", String(status !== "×"));
+  button.title = `${number}番：シングルクリックで黄色⇔灰色、ダブルクリックで緑⇔灰色`;
+}
+
+function handleQuickEditNumberClick(event, recordId, number) {
+  const key = `${recordId}:${number}`;
+  const clickCount = event.detail;
+  const record = records.find((item) => item.id === recordId);
+  if (!record) return;
+
+  // ダブルクリックなら、最初のクリック前の状態を基準に緑色⇔灰色を確定します。
+  if (clickCount >= 2) {
+    window.clearTimeout(quickEditClickTimers.get(key));
+    quickEditClickTimers.delete(key);
+    const startingStatus = quickEditClickStarts.get(key) || record.status[number] || "×";
+    quickEditClickStarts.delete(key);
+    quickEditClickPreviewStatuses.delete(key);
+    const nextStatus = startingStatus === "△" ? "×" : (startingStatus === "○" ? "×" : "△");
+    commitQuickEditStatus(recordId, number, nextStatus);
+    return;
+  }
+
+  window.clearTimeout(quickEditClickTimers.get(key));
+  const startingStatus = quickEditClickStarts.has(key)
+    ? quickEditClickStarts.get(key)
+    : (record.status[number] || "×");
+  quickEditClickStarts.set(key, startingStatus);
+
+  // 見た目はクリック直後に切り替えます。保存確定だけをダブルクリック判定後に行います。
+  const previewStatus = startingStatus === "○" ? "×" : "○";
+  quickEditClickPreviewStatuses.set(key, previewStatus);
+  applyQuickEditNumberButtonStatus(event.currentTarget, previewStatus, number);
+
+  const timer = window.setTimeout(() => {
+    quickEditClickTimers.delete(key);
+    quickEditClickStarts.delete(key);
+    quickEditClickPreviewStatuses.delete(key);
+    // シングルクリックは黄色⇔灰色。黄色にした番号も画面を移動するまでは一覧に残します。
+    commitQuickEditStatus(recordId, number, previewStatus);
+  }, 450);
+  quickEditClickTimers.set(key, timer);
+}
+
+function createQuickEditPanel(record) {
+  const panel = document.createElement("div");
+  panel.className = "saved-record-quick-edit";
+
+  const pendingNumbers = [];
+  for (let number = 1; number <= record.classSize; number += 1) {
+    const key = `${record.id}:${number}`;
+    const status = quickEditClickPreviewStatuses.get(key) || record.status[number] || "×";
+    const justChangedToYellow = status === "○" && (quickEditYellowVisible.has(key) || quickEditClickPreviewStatuses.has(key));
+    if (status === "×" || (quickEditMode === "both" && status === "△") || justChangedToYellow) {
+      pendingNumbers.push({ number, status });
+    }
+  }
+
+  const heading = document.createElement("div");
+  heading.className = "quick-edit-caption";
+  const hasTemporaryYellow = pendingNumbers.some(({ status }) => status === "○");
+  heading.textContent = quickEditMode === "gray"
+    ? (hasTemporaryYellow ? "未提出・今回黄色に変更した番号" : "未提出")
+    : (hasTemporaryYellow ? "未提出・期限後提出・今回黄色に変更した番号" : "未提出・期限後提出");
+  panel.appendChild(heading);
+
+  if (!pendingNumbers.length) {
+    const empty = document.createElement("span");
+    empty.className = "quick-edit-empty";
+    empty.textContent = quickEditMode === "gray" ? "未提出の児童はいません。" : "未提出・期限後の児童はいません。";
+    panel.appendChild(empty);
+    return panel;
+  }
+
+  const numbers = document.createElement("div");
+  numbers.className = "quick-edit-number-grid";
+  pendingNumbers.forEach(({ number, status }) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = `number-button quick-edit-number ${statusClass(status)}`;
+    button.textContent = String(number);
+    applyQuickEditNumberButtonStatus(button, status, number);
+    button.addEventListener("click", (event) => handleQuickEditNumberClick(event, record.id, number));
+    numbers.appendChild(button);
+  });
+  panel.appendChild(numbers);
+
+  const hint = document.createElement("span");
+  hint.className = "quick-edit-hint";
+  hint.textContent = "シングルクリック：黄色⇔灰色　／　ダブルクリック：緑⇔灰色";
+  panel.appendChild(hint);
+  return panel;
+}
+
 function renderRecentRecords(items, emptyMessage, listKind = "recent") {
   const container = listKind === "pinned"
     ? document.getElementById("pinnedList")
@@ -1102,7 +1246,7 @@ function renderRecentRecords(items, emptyMessage, listKind = "recent") {
     remove.setAttribute("aria-label", `${record.title}を削除`);
     remove.addEventListener("click", () => deleteRecordById(record.id));
     actions.append(pin, remove);
-    item.append(content, actions);
+    item.append(content, actions, createQuickEditPanel(record));
     container.appendChild(item);
   }
 }
@@ -1973,7 +2117,38 @@ function setSettingsButtonsDisabled(disabled) {
   settingsButtons.forEach((button) => { button.disabled = disabled; });
 }
 
+function flushPendingQuickEditClicks() {
+  for (const [key, timer] of [...quickEditClickTimers.entries()]) {
+    window.clearTimeout(timer);
+    quickEditClickTimers.delete(key);
+    const startingStatus = quickEditClickStarts.get(key) || "×";
+    quickEditClickStarts.delete(key);
+    quickEditClickPreviewStatuses.delete(key);
+    const separatorIndex = key.lastIndexOf(":");
+    if (separatorIndex < 0) continue;
+    const recordId = key.slice(0, separatorIndex);
+    const number = Number(key.slice(separatorIndex + 1));
+    if (!recordId || !Number.isInteger(number)) continue;
+    // 画面移動直前の未確定シングルクリックも、クリックとして保存してから移動します。
+    commitQuickEditStatus(recordId, number, startingStatus === "○" ? "×" : "○");
+  }
+}
+
 function showScreen(screenName) {
+  const activeScreen = [
+    ["home", homeScreen],
+    ["check", checkScreen],
+    ["records", recordsScreen],
+    ["settings", settingsScreen],
+    ["data", dataScreen],
+    ["statistics", statisticsScreen]
+  ].find(([, element]) => !element.classList.contains("hidden"))?.[0] || null;
+  if (activeScreen && activeScreen !== screenName) {
+    flushPendingQuickEditClicks();
+    // 黄色の一時表示は、別画面へ移動した時点で解除します。
+    quickEditYellowVisible.clear();
+  }
+
   homeScreen.classList.toggle("hidden", screenName !== "home");
   checkScreen.classList.toggle("hidden", screenName !== "check");
   recordsScreen.classList.toggle("hidden", screenName !== "records");
@@ -3312,6 +3487,12 @@ window.addEventListener("beforeunload", () => {
   flushAllAutoSaves();
   try { recognition?.abort(); } catch (_) { /* no-op */ }
   cleanupAudioResources();
+});
+
+document.addEventListener("click", (event) => {
+  const modeButton = event.target.closest("[data-quick-edit-mode]");
+  if (!modeButton) return;
+  setQuickEditMode(modeButton.dataset.quickEditMode);
 });
 
 setVoiceUi(false);
