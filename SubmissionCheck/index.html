@@ -182,6 +182,13 @@
             <span class="tag-selection-count" id="selectedTagCount">0件選択中</span>
           </div>
           <div class="tag-checkboxes" id="recordTagChoices"></div>
+          <div class="record-card-color-entry">
+            <label class="field-label" for="recordCardColorSelect">一覧カードの背景色</label>
+            <select id="recordCardColorSelect" class="record-card-color-select">
+              <option value="">色なし（標準）</option>
+            </select>
+            <span class="input-note">定型タイトルを選ぶと、登録した色が自動で選択されます。</span>
+          </div>
         </div>
       </section>
 
@@ -535,10 +542,18 @@
               <button class="secondary-button" id="resetSettingsButton" type="button">設定だけ初期化</button>
             </div>
             <p class="storage-warning">Chromeでこのサイトのデータをまとめて削除すると、設定・記録の両方が消えます。</p>
+            <div class="settings-divider"></div>
+            <div class="section-heading"><div><h2>一覧カードの背景色</h2><p>記録一覧で使う背景色を管理します。定型タイトルの一覧を見やすくするため、ここで色を追加できます。</p></div></div>
+            <div class="card-color-manager-list" id="cardColorManagerList"></div>
+            <div class="card-color-add-row">
+              <input class="manager-input" id="cardColorNameInput" type="text" maxlength="16" placeholder="色の名前（例：水色）">
+              <input id="cardColorValueInput" type="color" value="#dceaf4" aria-label="追加する色">
+              <button class="small-primary-button" id="addCardColorButton" type="button">色を追加</button>
+            </div>
           </section>
 
           <section class="home-card settings-card">
-            <div class="section-heading"><div><h2>定型タイトル</h2><p>タイトルごとに関連タグを設定できます。選択するとタグも自動で反映されます。</p></div></div>
+            <div class="section-heading"><div><h2>定型タイトル</h2><p>タイトルごとに関連タグと一覧カードの背景色を設定できます。選択すると自動で反映されます。</p></div></div>
             <div class="manager-list" id="templateManagerList"></div>
             <div class="manager-add-row"><input class="manager-input" id="templateAddInput" type="text" maxlength="40" placeholder="タイトルを追加"><button class="small-primary-button" id="addTemplateButton" type="button">追加</button></div>
           </section>
