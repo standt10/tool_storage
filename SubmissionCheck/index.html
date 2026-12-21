@@ -11,7 +11,566 @@
   <main class="app" id="appRoot">
     <!-- ① トップ画面 -->
     <section class="screen home-screen" id="homeScreen" aria-label="トップ画面">
+      <header class="topbar home-topbar"><!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#f3f5f8">
+  <title>提出物チェック</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <main class="app" id="appRoot">
+    <!-- ① トップ画面 -->
+    <section class="screen home-screen" id="homeScreen" aria-label="トップ画面">
       <header class="topbar home-topbar">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">✓</div>
+          <div>
+            <h1>提出物チェック</h1>
+            <p class="brand-subtitle">日々の提出状況を記録・確認</p>
+          </div>
+        </div>
+        <div class="header-actions home-header-actions">
+          <button class="primary-button stats-open-button" id="openStatisticsButton" type="button" aria-label="提出率の集計を開く" title="提出率の集計">
+            <span aria-hidden="true">▥</span><span>提出率の集計</span>
+          </button>
+          <button class="primary-button data-management-open-button" id="openDataManagementButton" type="button" aria-label="データ管理を開く" title="データ管理">
+            <span aria-hidden="true">⇧</span><span>データ管理</span>
+          </button>
+          <button class="settings-button" type="button" data-open-settings>
+            <span aria-hidden="true">⚙</span><span>設定</span>
+          </button>
+        </div>
+      </header>
+
+      <div class="home-layout">
+        <div class="home-column home-left">
+          <section class="home-card create-card">
+            <div class="section-heading">
+              <div>
+                <h2>新規作成</h2>
+                <p>新しい提出物のチェックを始めます。</p>
+              </div>
+              <span class="heading-icon" aria-hidden="true">＋</span>
+            </div>
+            <button class="create-button" id="newRecordButton" type="button">
+              <span class="create-button-plus" aria-hidden="true">＋</span>
+              <span>新しいチェックを始める</span>
+              <span class="button-arrow" aria-hidden="true">›</span>
+            </button>
+          </section>
+
+          <section class="home-card pinned-card">
+            <div class="section-heading compact-heading">
+              <div>
+                <h2>ピン留め</h2>
+                <p>よく使う記録をすぐに開けます。</p>
+              </div>
+              <div class="pinned-heading-actions">
+                <span class="section-count" id="pinnedCount">0件</span>
+                <div class="quick-edit-mode-toggle" role="group" aria-label="ピン留めの表示対象">
+                  <button class="quick-edit-mode-button is-active" type="button" data-quick-edit-mode="both" aria-pressed="true">灰色と緑色</button>
+                  <button class="quick-edit-mode-button" type="button" data-quick-edit-mode="gray" aria-pressed="false">灰色のみ</button>
+                </div>
+              </div>
+            </div>
+            <div class="record-list pinned-list" id="pinnedList">
+              <div class="empty-state">
+                <span class="empty-icon" aria-hidden="true">📌</span>
+                <strong>ピン留めはまだありません</strong>
+                <span>記録カードのピンを押すと、ここに登録できます。</span>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <div class="home-column home-right">
+          <section class="home-card recent-card">
+            <div class="section-heading compact-heading">
+              <div>
+                <h2 id="recentTitle">最近の記録</h2>
+                <p id="recentSubtitle">新しい記録を5件表示します。</p>
+              </div>
+              <div class="recent-heading-actions">
+                <span class="section-count" id="recordTotalCount">0件</span>
+                <div class="quick-edit-mode-toggle" role="group" aria-label="最近の記録の表示対象">
+                  <button class="quick-edit-mode-button is-active" type="button" data-quick-edit-mode="both" aria-pressed="true">灰色と緑色</button>
+                  <button class="quick-edit-mode-button" type="button" data-quick-edit-mode="gray" aria-pressed="false">灰色のみ</button>
+                </div>
+                <button class="primary-button records-open-button" id="openRecordsButton" type="button"><span aria-hidden="true">⌕</span> 一覧・検索</button>
+                <button class="text-button hidden" id="backToRecentButton" type="button">最近の記録に戻る</button>
+              </div>
+            </div>
+            <div class="record-list recent-list" id="recentList">
+              <div class="empty-state compact-empty">
+                <span class="empty-icon" aria-hidden="true">🗂</span>
+                <strong>記録はまだありません</strong>
+                <span>保存した記録を選ぶと、内容を開いて確認・編集できます。</span>
+              </div>
+            </div>
+          </section>
+
+          <section class="home-card calendar-card">
+            <div class="section-heading calendar-heading">
+              <div>
+                <h2>カレンダー</h2>
+                <p>日付を選ぶと、その日の記録を表示します。</p>
+              </div>
+              <div class="calendar-nav">
+                <button class="calendar-nav-button" id="previousMonthButton" type="button" aria-label="前の月">‹</button>
+                <strong id="calendarMonthLabel">2026年12月</strong>
+                <button class="calendar-nav-button" id="nextMonthButton" type="button" aria-label="次の月">›</button>
+                <button class="calendar-today-button" id="todayMonthButton" type="button" title="今日がある月へ移動">今日</button>
+              </div>
+            </div>
+            <div class="calendar-grid" id="calendarGrid" aria-label="カレンダー"></div>
+            <div class="calendar-legend">
+              <span><i class="calendar-dot"></i>記録のある日</span>
+              <span><i class="calendar-today-mark"></i>今日</span>
+            </div>
+          </section>
+        </div>
+      </div>
+      <p class="home-footnote" id="homeFootnote">保存した記録は、このブラウザに保存されます。</p>
+    </section>
+
+    <!-- ② 提出物チェック画面 -->
+    <section class="screen check-screen hidden" id="checkScreen" aria-label="提出物チェック">
+      <header class="topbar check-topbar">
+        <div class="check-back-actions">
+          <button class="back-button" id="backToHomeFromCheck" type="button"><span aria-hidden="true">‹</span> トップへ</button>
+          <button class="back-button hidden" id="backToSearchFromCheck" type="button"><span aria-hidden="true">‹</span> 検索に戻る</button>
+        </div>
+        <div class="check-heading">
+          <h1>提出物チェック</h1>
+          <p class="brand-subtitle">提出状況を確認します</p>
+        </div>
+        <div class="header-actions">
+          <button class="display-mode-button" id="toggleDisplayMode" type="button" aria-pressed="false" aria-label="コンパクト表示に切り替える">
+            <span class="display-mode-icon" aria-hidden="true">▦</span>
+            <span id="displayModeButtonText">コンパクト表示</span>
+          </button>
+          <button class="settings-button" type="button" data-open-settings aria-label="設定を開く"><span aria-hidden="true">⚙</span><span>設定</span></button>
+        </div>
+      </header>
+
+      <section class="check-editor" aria-label="提出物の情報">
+        <div class="title-entry">
+          <div class="record-meta-fields">
+            <div class="date-entry" id="recordDateEntry">
+              <label class="field-label" for="recordDateInput">記録日</label>
+              <div class="date-control">
+                <input id="recordDateInput" class="date-input" type="text" readonly required
+                  aria-haspopup="dialog" aria-expanded="false" aria-controls="recordDatePicker">
+                <button class="date-picker-trigger" id="openRecordDatePicker" type="button"
+                  aria-label="カレンダーを開く" aria-haspopup="dialog" aria-expanded="false" aria-controls="recordDatePicker">▦</button>
+              </div>
+              <div class="record-date-picker hidden" id="recordDatePicker" role="dialog" aria-label="記録日を選択">
+                <div class="record-date-picker-header">
+                  <button class="date-picker-nav" id="recordDatePreviousMonth" type="button" aria-label="前の月">‹</button>
+                  <strong id="recordDateMonthLabel">2026年（令和８年）12月</strong>
+                  <button class="date-picker-nav" id="recordDateNextMonth" type="button" aria-label="次の月">›</button>
+                </div>
+                <div class="record-date-picker-tools">
+                  <button class="date-picker-today" id="recordDateTodayButton" type="button">今日</button>
+                </div>
+                <div class="record-date-picker-grid" id="recordDateCalendarGrid"></div>
+              </div>
+            </div>
+            <div class="title-field-entry">
+              <label class="field-label" for="recordTitleInput">提出物のタイトル</label>
+              <input id="recordTitleInput" class="title-input" type="text" maxlength="60" placeholder="例：漢字ドリル">
+            </div>
+          </div>
+          <div class="template-area">
+            <span class="template-caption">定型タイトル</span>
+            <div class="template-buttons" id="titleTemplateButtons"></div>
+          </div>
+        </div>
+        <div class="tag-entry">
+          <div class="tag-entry-heading">
+            <span class="field-label">タグ（複数選択可）</span>
+            <span class="tag-selection-count" id="selectedTagCount">0件選択中</span>
+          </div>
+          <div class="tag-checkboxes" id="recordTagChoices"></div>
+        </div>
+      </section>
+
+      <section class="panel" aria-label="提出状況">
+        <div class="summary">
+          <div class="summary-main" id="submittedCount">提出 0 / 25人</div>
+          <div class="summary-detail" aria-live="polite">
+            <span class="summary-chip chip-complete" id="completeCount">○ 0人</span>
+            <span class="summary-chip chip-other" id="otherCount">△ 0人</span>
+            <span class="summary-chip chip-pending" id="notSubmittedCount">× 25人</span>
+          </div>
+        </div>
+        <div class="progress-track" role="progressbar" aria-label="提出率" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div class="progress-fill" id="progressFill"></div>
+        </div>
+        <div class="voice-area">
+          <button class="voice-button" id="voiceButton" type="button">
+            <span class="mic-icon" aria-hidden="true">🎙</span>
+            <span id="voiceButtonText">音声入力を開始</span>
+          </button>
+          <div class="voice-message" aria-live="polite">
+            <div class="voice-status" id="voiceStatus" role="status">音声入力を開始できます。</div>
+            <div class="voice-recognition" id="voiceRecognition">認識結果：まだありません</div>
+            <div class="voice-hint">数字＋「番」で読み上げると認識されやすくなります。</div>
+          </div>
+        </div>
+        <div class="number-grid" id="numberGrid" aria-label="出席番号"></div>
+        <div class="legend" aria-label="色の意味">
+          <span class="legend-item"><span class="swatch swatch-yellow"></span>○ 提出済み</span>
+          <span class="legend-item"><span class="swatch swatch-gray"></span>× 未提出</span>
+          <span class="legend-item"><span class="swatch swatch-green"></span>△ その他</span>
+        </div>
+      </section>
+      <div class="check-footer">
+        <p class="help">
+          シングルクリック：<span class="status-word status-word-yellow">黄色</span> ⇄ <span class="status-word status-word-gray">灰色</span>
+          <span class="help-separator">　</span>
+          ダブルクリック：<span class="status-word status-word-green">緑色</span> ⇄ <span class="status-word status-word-gray">灰色</span>
+        </p>
+        <div class="save-info">
+          <span class="save-policy">変更後約0.5秒で自動保存。タイトル未入力時は「日付の記録」で保存します。</span>
+          <span class="save-note" id="autoSaveNote" aria-live="polite">未変更です。</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ③ 記録一覧・検索画面 -->
+    <section class="screen records-screen hidden" id="recordsScreen" aria-label="記録一覧・検索">
+      <header class="topbar records-topbar">
+        <button class="back-button" id="backToHomeFromRecords" type="button"><span aria-hidden="true">‹</span> トップへ</button>
+        <div class="check-heading">
+          <h1>記録一覧・検索</h1>
+          <p class="brand-subtitle">タイトル・日付・タグから過去の記録を探せます。</p>
+        </div>
+        <span class="section-count" id="allRecordsTotal">0件</span>
+      </header>
+
+      <section class="home-card records-filter-card" aria-label="記録の検索条件">
+        <div class="records-filter-grid">
+          <label class="records-filter-field">
+            <span class="field-label">タイトル検索</span>
+            <input class="records-search-input" id="recordSearchTitle" type="search" placeholder="タイトルの一部を入力" autocomplete="off">
+          </label>
+          <label class="records-filter-field">
+            <span class="field-label">日付</span>
+            <input class="records-search-input" id="recordSearchDate" type="date">
+          </label>
+          <label class="records-filter-field records-student-number-field">
+            <span class="field-label">出席番号</span>
+            <input class="records-search-input" id="recordSearchNumber" type="number" min="1" max="45" step="1" inputmode="numeric" placeholder="例：3">
+          </label>
+          <label class="records-filter-field records-student-status-field">
+            <span class="field-label">その児童の提出状況</span>
+            <select class="records-search-input" id="recordSearchStatus" disabled>
+              <option value="any">すべて</option>
+              <option value="×">未提出（×）</option>
+              <option value="○">期限内（○）</option>
+              <option value="△">期限後（△）</option>
+            </select>
+          </label>
+          <label class="records-filter-field records-sort-field">
+            <span class="field-label">並び順</span>
+            <select class="records-search-input" id="recordSortSelect">
+              <option value="newest">新しい順</option>
+              <option value="oldest">古い順</option>
+              <option value="title">タイトル順</option>
+            </select>
+          </label>
+          <button class="secondary-button records-clear-button" id="clearRecordSearchButton" type="button">条件をクリア</button>
+        </div>
+        <div class="records-tag-filter">
+          <div class="records-tag-filter-heading">
+            <strong>タグで絞り込む</strong>
+            <span class="input-note" id="recordTagMatchDescription">OR検索：選択したタグのいずれかを含む記録</span>
+            <div class="tag-match-toggle" role="group" aria-label="タグ検索方法">
+              <button class="tag-match-button is-active" id="tagMatchOrButton" type="button" aria-pressed="true">OR検索</button>
+              <button class="tag-match-button" id="tagMatchAndButton" type="button" aria-pressed="false">AND検索</button>
+            </div>
+          </div>
+          <div class="records-tag-choices" id="recordTagSearchChoices"></div>
+        </div>
+      </section>
+
+      <section class="home-card all-records-card" aria-label="検索結果">
+        <div class="section-heading compact-heading">
+          <div><h2>記録一覧</h2><p id="recordSearchSummary">タイトルを押すと編集できます。複製・ピン留め・削除も行えます。</p></div>
+          <div class="records-result-actions">
+            <span class="section-count" id="recordSearchResultCount">0件</span>
+            <div class="quick-edit-mode-toggle" role="group" aria-label="検索結果の表示対象">
+              <button class="quick-edit-mode-button is-active" type="button" data-quick-edit-mode="both" aria-pressed="true">灰色と緑色</button>
+              <button class="quick-edit-mode-button" type="button" data-quick-edit-mode="gray" aria-pressed="false">灰色のみ</button>
+            </div>
+          </div>
+        </div>
+        <div class="all-records-list" id="allRecordsList" aria-live="polite"></div>
+      </section>
+    </section>
+
+    <!-- ⑤ 提出率の集計画面 -->
+    <section class="screen statistics-screen hidden" id="statisticsScreen" aria-label="提出率の集計">
+      <header class="topbar statistics-topbar">
+        <button class="back-button" id="backFromStatisticsButton" type="button"><span aria-hidden="true">‹</span> トップへ</button>
+        <div class="check-heading">
+          <h1>提出率の集計</h1>
+          <p class="brand-subtitle">保存した記録から、期限内と最終の提出率を確認します。</p>
+        </div>
+        <span class="section-count" id="statisticsRecordCount">0件の記録</span>
+      </header>
+
+      <div class="stats-mode-tabs" role="group" aria-label="集計方法">
+        <button class="stats-mode-button is-active" id="personalStatsTab" type="button" aria-pressed="true">個人別集計</button>
+        <button class="stats-mode-button" id="classStatsTab" type="button" aria-pressed="false">全体集計</button>
+      </div>
+
+      <section class="home-card stats-filter-card" aria-label="集計条件">
+        <div class="stats-controls" id="personalStatsControls">
+          <label class="records-filter-field">
+            <span class="field-label">出席番号</span>
+            <select class="records-search-input" id="statsStudentSelect"></select>
+          </label>
+          <label class="records-filter-field">
+            <span class="field-label">提出物</span>
+            <select class="records-search-input" id="statsPersonalTitleFilter">
+              <option value="__all__">すべて</option>
+            </select>
+          </label>
+          <div class="stats-goal-controls" aria-label="個人別集計の目標設定">
+            <label class="records-filter-field">
+              <span class="field-label">目標値（％）</span>
+              <input class="records-search-input" id="personalStatsGoalInput" type="number" min="0" max="100" step="1" value="80" inputmode="numeric">
+            </label>
+            <label class="records-filter-field">
+              <span class="field-label">合格判定の基準</span>
+              <select class="records-search-input" id="personalStatsGoalBasis">
+                <option value="deadline">期限内提出率</option>
+                <option value="final">最終提出率</option>
+              </select>
+            </label>
+          </div>
+        </div>
+        <div class="stats-controls hidden" id="classStatsControls">
+          <label class="records-filter-field stats-class-title-field">
+            <span class="field-label">集計する提出物</span>
+            <select class="records-search-input" id="statsClassTitleSelect">
+              <option value="__all__">すべて</option>
+            </select>
+          </label>
+          <div class="stats-goal-controls" aria-label="全体集計の目標設定">
+            <label class="records-filter-field">
+              <span class="field-label">目標値（％）</span>
+              <input class="records-search-input" id="classStatsGoalInput" type="number" min="0" max="100" step="1" value="80" inputmode="numeric">
+            </label>
+            <label class="records-filter-field">
+              <span class="field-label">合格判定の基準</span>
+              <select class="records-search-input" id="classStatsGoalBasis">
+                <option value="deadline">期限内提出率</option>
+                <option value="final">最終提出率</option>
+              </select>
+            </label>
+          </div>
+        </div>
+        <div class="stats-period-filter" aria-label="集計期間">
+          <div class="stats-period-heading">
+            <strong>集計期間</strong>
+            <span class="input-note" id="statsPeriodNote">全期間を集計します。期間指定は保存されません。</span>
+          </div>
+          <div class="stats-period-dates">
+            <label class="records-filter-field">
+              <span class="field-label">開始日</span>
+              <input class="records-search-input" id="statsStartDate" type="date">
+            </label>
+            <span class="stats-period-separator" aria-hidden="true">～</span>
+            <label class="records-filter-field">
+              <span class="field-label">終了日</span>
+              <input class="records-search-input" id="statsEndDate" type="date">
+            </label>
+          </div>
+          <div class="stats-period-presets" role="group" aria-label="集計期間の定型選択">
+            <button class="stats-period-button is-active" type="button" data-stat-period="all" aria-pressed="true">全期間</button>
+            <button class="stats-period-button" type="button" data-stat-period="week1" aria-pressed="false">直近1週間</button>
+            <button class="stats-period-button" type="button" data-stat-period="week2" aria-pressed="false">直近2週間</button>
+            <button class="stats-period-button" type="button" data-stat-period="month1" aria-pressed="false">直近1か月</button>
+            <button class="stats-period-button" type="button" data-stat-period="term1" aria-pressed="false">1学期</button>
+            <button class="stats-period-button" type="button" data-stat-period="term2" aria-pressed="false">2学期</button>
+            <button class="stats-period-button" type="button" data-stat-period="term3" aria-pressed="false">3学期</button>
+          </div>
+        </div>
+        <p class="stats-goal-note">選択した基準の提出率が目標値以上の行を、薄い緑色で表示します。目標値は集計方法ごとに保存されます。</p>
+        <div class="stats-tag-filter">
+          <div class="records-tag-filter-heading">
+            <strong>タグで集計対象を絞り込む</strong>
+            <span class="input-note" id="statsTagMatchDescription">OR検索：選択したタグのいずれかを含む記録</span>
+            <div class="tag-match-toggle" role="group" aria-label="集計タグの検索方法">
+              <button class="tag-match-button is-active" id="statsTagMatchOrButton" type="button" aria-pressed="true">OR検索</button>
+              <button class="tag-match-button" id="statsTagMatchAndButton" type="button" aria-pressed="false">AND検索</button>
+            </div>
+          </div>
+          <div class="records-tag-choices" id="statsTagChoices"></div>
+        </div>
+        <p class="stats-filter-note">同じタイトルの記録をまとめて計算します。選択した出席番号が当時の学級人数に含まれない記録は、その児童の集計対象外です。</p>
+      </section>
+
+      <section class="stats-results-panel" id="personalStatsPanel" aria-label="個人別集計結果">
+        <div class="stats-summary" id="personalStatsSummary"></div>
+        <div class="home-card stats-table-card">
+          <div class="section-heading compact-heading">
+            <div><h2>提出物ごとの提出率</h2><p>同じタイトルの記録をまとめた結果です。</p></div>
+          </div>
+          <div class="stats-table-container" id="personalStatsTableContainer"></div>
+        </div>
+      </section>
+
+      <section class="stats-results-panel hidden" id="classStatsPanel" aria-label="全体集計結果">
+        <div class="stats-summary" id="classStatsSummary"></div>
+        <div class="home-card stats-table-card">
+          <div class="section-heading compact-heading">
+            <div><h2>出席番号ごとの提出率</h2><p>選択した提出物またはすべての提出物について、児童ごとの結果を表示します。</p></div>
+          </div>
+          <div class="stats-table-container" id="classStatsTableContainer"></div>
+        </div>
+      </section>
+    </section>
+
+    <!-- ⑥ データ管理画面 -->
+    <section class="screen data-screen hidden" id="dataScreen" aria-label="データ管理">
+      <header class="topbar data-topbar">
+        <button class="back-button" id="backFromDataButton" type="button"><span aria-hidden="true">‹</span> トップへ</button>
+        <div class="check-heading">
+          <h1>データ管理</h1>
+          <p class="brand-subtitle">CSVで記録を移行し、バックアップで設定と記録をまとめて保護します。</p>
+        </div>
+        <span class="section-count" id="dataRecordCount">0件の記録</span>
+      </header>
+
+      <div class="data-management-grid">
+        <section class="home-card data-card">
+          <div class="section-heading">
+            <div><h2>CSV出力</h2><p>保存した提出記録をExcelで扱えるCSV形式で書き出します。</p></div>
+            <span class="data-card-icon" aria-hidden="true">⇩</span>
+          </div>
+          <ul class="data-feature-list">
+            <li>日付・タイトル・学級人数・タグ・出席番号ごとの状態を出力</li>
+            <li>識別IDとピン留め状態も保存</li>
+            <li>Excelで開きやすいUTF-8（BOM付き）</li>
+          </ul>
+          <button class="primary-button data-action-button" id="exportCsvButton" type="button">CSVをダウンロード</button>
+          <p class="input-note" id="csvExportNote">記録0件でも、見出し行のCSVを出力できます。</p>
+        </section>
+
+        <section class="home-card data-card">
+          <div class="section-heading">
+            <div><h2>CSV読み込み</h2><p>別のPCで出力したCSVを取り込みます。</p></div>
+            <span class="data-card-icon" aria-hidden="true">⇧</span>
+          </div>
+          <label class="records-filter-field data-mode-field">
+            <span class="field-label">読み込み方法</span>
+            <select class="records-search-input" id="csvImportMode">
+              <option value="merge">追加・統合（現在の記録を残す）</option>
+              <option value="replace">完全復元（記録を入れ替える）</option>
+            </select>
+          </label>
+          <label class="field-label data-file-label" for="csvImportFileInput">CSVファイル</label>
+          <input class="data-file-input" id="csvImportFileInput" type="file" accept=".csv,text/csv">
+          <p class="input-note">追加・統合では、同じ識別IDの記録は重複登録せず、現在の記録を優先します。CSVには設定情報は含まれません。</p>
+          <div class="data-import-preview hidden" id="csvImportPreview" aria-live="polite"></div>
+          <button class="primary-button data-action-button" id="applyCsvImportButton" type="button" disabled>CSVを読み込む</button>
+        </section>
+
+        <section class="home-card data-card data-backup-card">
+          <div class="section-heading">
+            <div><h2>完全バックアップ・復元</h2><p>設定と記録を一つのJSONファイルにまとめて保存します。</p></div>
+            <span class="data-card-icon" aria-hidden="true">⬡</span>
+          </div>
+          <div class="backup-action-grid">
+            <div class="backup-action">
+              <strong>バックアップ</strong>
+              <p>学級人数・音量・表示設定・定型タイトル・タグ・全記録をJSONファイルに保存します。</p>
+              <button class="primary-button data-action-button" id="exportFullBackupButton" type="button">完全バックアップをダウンロード</button>
+            </div>
+            <div class="backup-action">
+              <strong>復元</strong>
+              <p>バックアップファイルから設定と記録をまとめてJSONファイルから復元します。</p>
+              <label class="field-label data-file-label" for="jsonRestoreFileInput">バックアップファイル</label>
+              <input class="data-file-input" id="jsonRestoreFileInput" type="file" accept=".json,application/json">
+              <div class="data-import-preview hidden" id="jsonRestorePreview" aria-live="polite"></div>
+              <button class="danger-outline-button data-action-button" id="applyJsonRestoreButton" type="button" disabled>設定と記録を復元</button>
+            </div>
+          </div>
+          <p class="data-safety-note">完全復元やCSVの完全復元を実行する前に、現在の設定と記録をJSONファイルとして自動ダウンロードします。念のため、ダウンロードしたバックアップファイルも大切に保管してください。</p>
+        </section>
+      </div>
+      <p class="home-footnote">CSVは提出記録の受け渡し用、JSONは設定を含むアプリ全体のバックアップ用です。</p>
+    </section>
+
+    <!-- ⑤ 設定画面 -->
+    <section class="screen settings-screen hidden" id="settingsScreen" aria-label="設定">
+      <header class="topbar settings-topbar">
+        <button class="back-button" id="backFromSettingsButton" type="button"><span aria-hidden="true">‹</span> 戻る</button>
+        <div class="check-heading">
+          <h1>設定</h1>
+          <p class="brand-subtitle">アプリの基本設定を管理します</p>
+        </div>
+        <span class="settings-top-icon" aria-hidden="true">⚙</span>
+      </header>
+
+      <form class="settings-form" id="settingsForm">
+        <div class="settings-layout">
+          <section class="home-card settings-card">
+            <div class="section-heading"><div><h2>学級の設定</h2><p>番号ボタンの人数を設定します。</p></div></div>
+            <label class="field-label" for="classSizeInput">学級の人数</label>
+            <div class="number-input-wrap">
+              <input class="number-input" id="classSizeInput" name="classSize" type="number" min="1" max="45" step="1" required>
+              <span>人</span>
+            </div>
+            <p class="input-note">1〜45人で設定できます。新規チェック中に人数を変更すると、色はすべて未提出に戻ります。過去の記録を開いている場合は、記録当時の人数と提出状況を維持します。</p>
+            <div class="settings-divider"></div>
+            <div class="sound-setting-heading">
+              <div><div class="field-label sound-label">音声認識のお知らせ音</div><p class="sound-description">色を変更できたとき、または番号を認識できなかったときに音で知らせます。</p></div>
+              <label class="switch-label" for="soundEnabledInput"><input id="soundEnabledInput" type="checkbox"><span>鳴らす</span></label>
+            </div>
+            <div class="volume-row">
+              <label class="field-label volume-label" for="soundVolumeInput">音量</label>
+              <input class="volume-slider" id="soundVolumeInput" type="range" min="0" max="100" step="5" value="35">
+              <output class="volume-value" id="soundVolumeValue" for="soundVolumeInput">35%</output>
+            </div>
+            <div class="sound-preview-row"><span class="input-note">成功音は高め、失敗音は低めの短い音です。</span><button class="preview-button" id="previewSoundButton" type="button">成功音を試聴</button></div>
+            <div class="settings-divider"></div>
+            <div class="section-heading"><div><h2>保存データの管理</h2><p>設定と記録は別々に保存しています。必要な方だけ個別に初期化できます。</p></div></div>
+            <div class="storage-management-actions">
+              <button class="danger-outline-button" id="deleteAllRecordsButton" type="button">記録データだけ削除</button>
+              <button class="secondary-button" id="resetSettingsButton" type="button">設定だけ初期化</button>
+            </div>
+            <p class="storage-warning">Chromeでこのサイトのデータをまとめて削除すると、設定・記録の両方が消えます。</p>
+          </section>
+
+          <section class="home-card settings-card">
+            <div class="section-heading"><div><h2>定型タイトル</h2><p>タイトルごとに関連タグを設定できます。選択するとタグも自動で反映されます。</p></div></div>
+            <div class="manager-list" id="templateManagerList"></div>
+            <div class="manager-add-row"><input class="manager-input" id="templateAddInput" type="text" maxlength="40" placeholder="タイトルを追加"><button class="small-primary-button" id="addTemplateButton" type="button">追加</button></div>
+          </section>
+
+          <section class="home-card settings-card">
+            <div class="section-heading"><div><h2>タグ</h2><p>チェック画面で複数のタグを選択できます。</p></div></div>
+            <div class="manager-list" id="tagManagerList"></div>
+            <div class="manager-add-row"><input class="manager-input" id="tagAddInput" type="text" maxlength="20" placeholder="タグを追加"><button class="small-primary-button" id="addTagButton" type="button">追加</button></div>
+          </section>
+        </div>
+      </form>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="js/main.js" defer></script>
+</body>
+</html>
+
         <div class="brand">
           <div class="brand-mark" aria-hidden="true">✓</div>
           <div>
