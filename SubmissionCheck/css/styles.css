@@ -1321,3 +1321,141 @@ dialog::backdrop { background: rgba(15, 23, 42, 0.42); backdrop-filter: blur(2px
 @media (max-height: 620px) and (min-width: 761px) {
   .statistics-screen { min-height: 590px; }
 }
+
+/* 現場利用改善：小画面での自然なスクロールと、一覧からの提出状況クイック編集 */
+.quick-edit-mode-toggle {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid #dce3ed;
+  border-radius: 9px;
+  background: #f4f6f9;
+}
+.quick-edit-mode-button {
+  min-height: 27px;
+  padding: 4px 8px;
+  border: 1px solid #cbd3df;
+  border-radius: 7px;
+  background: #d9dee6;
+  color: #263241;
+  font-size: .66rem;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: filter .12s ease, opacity .12s ease, box-shadow .12s ease;
+}
+/* 「灰色と緑色」は、灰色と緑色を斜めに二分した背景で表します。 */
+.quick-edit-mode-button[data-quick-edit-mode="both"] {
+  background: linear-gradient(135deg, #d9dee6 0%, #d9dee6 49%, #a8d7b4 51%, #a8d7b4 100%);
+  color: #243447;
+}
+/* 「灰色のみ」は灰色一色の背景にします。 */
+.quick-edit-mode-button[data-quick-edit-mode="gray"] {
+  background: #d9dee6;
+  color: #263241;
+}
+.quick-edit-mode-button:not(.is-active) {
+  /* 未選択のボタンは背景を暗くし、現在使っていないモードだと分かるようにします。 */
+  filter: brightness(.72) saturate(.78);
+  opacity: .88;
+  box-shadow: inset 0 1px 2px rgba(31,41,55,.16);
+}
+.quick-edit-mode-button.is-active {
+  filter: none;
+  opacity: 1;
+  border-color: #345b91;
+  box-shadow: inset 0 0 0 1px #345b91, 0 1px 3px rgba(31,41,55,.13);
+}
+.quick-edit-mode-button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.pinned-heading-actions, .records-result-actions { display: flex; align-items: center; justify-content: flex-end; gap: 7px; flex: 0 0 auto; }
+.saved-record-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 7px 9px;
+}
+.saved-record-content { grid-column: 1; grid-row: 1; }
+.saved-record-actions { grid-column: 2; grid-row: 1; }
+.saved-record-quick-edit {
+  grid-column: 1 / -1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  padding-top: 6px;
+  border-top: 1px solid #edf0f4;
+}
+.quick-edit-caption { color: #687386; font-size: .63rem; font-weight: 750; }
+.quick-edit-number-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(30px, 38px));
+  justify-content: start;
+  gap: 5px;
+}
+.quick-edit-number {
+  width: 100%;
+  height: 34px;
+  min-height: 34px;
+  padding: 0;
+  border-width: 1px;
+  border-radius: 7px;
+  font-size: .86rem;
+  touch-action: manipulation;
+}
+.quick-edit-hint, .quick-edit-empty { color: #7a8493; font-size: .59rem; line-height: 1.35; }
+.records-result-actions { flex-wrap: wrap; }
+
+/* 小さなChromebookでは高さに合わせて押し込まず、ページ全体を縦にスクロールします。 */
+@media (max-height: 820px) and (min-width: 761px) {
+  body { overflow-y: auto; }
+  .app { height: auto; min-height: 100dvh; overflow: visible; }
+  .home-screen { height: auto; min-height: 100dvh; flex: 0 0 auto; overflow: visible; }
+  .home-layout { flex: 0 0 auto; align-items: stretch; }
+  .home-left, .home-right { overflow: visible; }
+  .pinned-card { flex: 0 0 auto; min-height: 230px; max-height: none; overflow: visible; }
+  .pinned-list { flex: 0 0 auto; max-height: 340px; overflow-y: auto; }
+  .recent-card { flex: 0 0 auto; min-height: 260px; max-height: none; overflow: visible; }
+  .recent-list { flex: 0 0 auto; max-height: 430px; overflow-y: auto; }
+  .calendar-card { flex: 0 0 auto; min-height: 350px; overflow: visible; }
+  .calendar-grid { min-height: 245px; }
+}
+
+/* データ管理は各カードを内容の高さに合わせ、画面側でスクロールします。 */
+.data-screen { min-height: 0; overflow-y: auto; overflow-x: hidden; }
+.data-management-grid {
+  min-height: 0;
+  flex: 0 0 auto;
+  grid-template-rows: auto;
+  grid-auto-rows: auto;
+  align-items: start;
+  overflow: visible;
+}
+.data-card { height: auto; min-height: 0; align-self: start; width: 100%; }
+.data-backup-card { grid-column: 1 / -1; }
+
+@media (max-width: 760px) {
+  .home-screen { height: auto; min-height: 0; flex: 1 1 auto; overflow-y: auto; overflow-x: hidden; }
+  .home-layout { flex: 0 0 auto; }
+  .pinned-card { max-height: none; overflow: visible; }
+  .pinned-list { max-height: none; overflow: visible; }
+  .recent-list { max-height: none; overflow: visible; }
+  .calendar-card { min-height: 350px; }
+  .calendar-grid { min-height: 245px; }
+  .data-screen { overflow-y: auto; }
+  .data-management-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; }
+  .data-backup-card { grid-column: auto; }
+}
+
+@media (max-width: 520px) {
+  .quick-edit-mode-toggle { gap: 1px; }
+  .quick-edit-mode-button { min-height: 25px; padding: 3px 6px; font-size: .61rem; }
+  .recent-heading-actions { flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
+  .pinned-heading-actions, .records-result-actions { gap: 5px; }
+  .quick-edit-number-grid { grid-template-columns: repeat(auto-fill, minmax(30px, 36px)); gap: 4px; }
+  .quick-edit-number { height: 32px; min-height: 32px; font-size: .8rem; }
+  .saved-record-item { grid-template-columns: minmax(0, 1fr) auto; }
+}
