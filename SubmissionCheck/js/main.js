@@ -13,11 +13,21 @@ const MAX_NETWORK_ERRORS = 3;
 const DEFAULT_SOUND_ENABLED = true;
 const DEFAULT_SOUND_VOLUME = 35;
 const DEFAULT_TITLE_TEMPLATES = [
-  { title: "漢字ドリル", tags: ["ドリル", "もじ", "宿題"] },
-  { title: "計算ドリル", tags: ["ドリル", "宿題"] },
-  { title: "音読カード", tags: ["音読", "提出物", "宿題"] },
-  { title: "自主学習ノート", tags: ["提出物", "宿題"] }
+  { title: "漢字ドリル", tags: ["ドリル", "もじ", "宿題"], cardColor: "" },
+  { title: "計算ドリル", tags: ["ドリル", "宿題"], cardColor: "" },
+  { title: "音読カード", tags: ["音読", "提出物", "宿題"], cardColor: "" },
+  { title: "自主学習ノート", tags: ["提出物", "宿題"], cardColor: "" }
 ];
+const DEFAULT_CARD_COLORS = [
+  { name: "さくら", value: "#F8E4E7" },
+  { name: "アプリコット", value: "#F8E9D9" },
+  { name: "レモン", value: "#FFF4D6" },
+  { name: "セージ", value: "#E8EEDC" },
+  { name: "ミント", value: "#DDF0E9" },
+  { name: "スカイ", value: "#DFECF7" },
+  { name: "ラベンダー", value: "#ECE6F5" }
+];
+const MAX_CARD_COLORS = 27;
 const DEFAULT_TAGS = ["音読", "ドリル", "もじ", "提出物", "宿題", "その他"];
 
 // 目標値の初期設定は loadSettings() より前に定義します。
@@ -102,8 +112,12 @@ const recordTagChoices = document.getElementById("recordTagChoices");
 const selectedTagCount = document.getElementById("selectedTagCount");
 const templateManagerList = document.getElementById("templateManagerList");
 const tagManagerList = document.getElementById("tagManagerList");
+const cardColorManagerList = document.getElementById("cardColorManagerList");
 const templateAddInput = document.getElementById("templateAddInput");
 const tagAddInput = document.getElementById("tagAddInput");
+const cardColorNameInput = document.getElementById("cardColorNameInput");
+const cardColorValueInput = document.getElementById("cardColorValueInput");
+const recordCardColorSelect = document.getElementById("recordCardColorSelect");
 const recentTitle = document.getElementById("recentTitle");
 const recentSubtitle = document.getElementById("recentSubtitle");
 const recentList = document.getElementById("recentList");
@@ -136,9 +150,11 @@ let soundVolume = savedSettings.soundVolume;
 let compactMode = savedSettings.compactMode;
 let titleTemplates = savedSettings.titleTemplates;
 let tagNames = savedSettings.tagNames;
+let cardColors = savedSettings.cardColors;
 let statisticsGoals = savedSettings.statisticsGoals;
 let draftTitleTemplates = cloneTitleTemplates(titleTemplates);
 let draftTagNames = [...tagNames];
+let draftCardColors = cloneCardColors(cardColors);
 let selectedTags = [];
 let records = loadRecords();
 let currentRecordId = null;
@@ -189,10 +205,37 @@ let fatalRecognitionError = "";
 let stopStatusMessage = "音声入力を停止しました。";
 let startRequestId = 0;
 
+function normalizeCardColor(value) {
+  if (typeof value !== "string") return "";
+  const color = value.trim();
+  return /^#[0-9a-f]{6}$/i.test(color) ? color.toUpperCase() : "";
+}
+
+function cloneCardColors(items) {
+  return items.map((item) => ({ name: item.name, value: item.value }));
+}
+
+function normalizeCardColors(rawColors) {
+  const result = cloneCardColors(DEFAULT_CARD_COLORS);
+  if (!Array.isArray(rawColors)) return result;
+  const usedValues = new Set(result.map((item) => item.value.toUpperCase()));
+  for (const raw of rawColors) {
+    if (!raw || typeof raw !== "object") continue;
+    const name = typeof raw.name === "string" ? raw.name.trim().slice(0, 16) : "";
+    const value = normalizeCardColor(raw.value);
+    if (!name || !value || usedValues.has(value)) continue;
+    result.push({ name, value });
+    usedValues.add(value);
+    if (result.length >= MAX_CARD_COLORS) break;
+  }
+  return result;
+}
+
 function cloneTitleTemplates(items) {
   return items.map((item) => ({
     title: item.title,
-    tags: [...item.tags]
+    tags: [...item.tags],
+    cardColor: normalizeCardColor(item.cardColor)
   }));
 }
 
@@ -206,7 +249,7 @@ function normalizeTitleTemplates(rawTemplates, allowedTags = DEFAULT_TAGS) {
       const title = raw.trim();
       if (!title) return null;
       const migratedTags = defaultByTitle.get(title) || [];
-      return { title, tags: migratedTags.filter((tag) => allowedTags.includes(tag)) };
+      return { title, tags: migratedTags.filter((tag) => allowedTags.includes(tag)), cardColor: "" };
     }
 
     if (!raw || typeof raw !== "object" || typeof raw.title !== "string") return null;
@@ -215,7 +258,7 @@ function normalizeTitleTemplates(rawTemplates, allowedTags = DEFAULT_TAGS) {
     const tags = Array.isArray(raw.tags)
       ? [...new Set(raw.tags.filter((tag) => typeof tag === "string" && allowedTags.includes(tag)))]
       : (defaultByTitle.get(title) || []).filter((tag) => allowedTags.includes(tag));
-    return { title, tags };
+    return { title, tags, cardColor: normalizeCardColor(raw.cardColor) };
   }).filter(Boolean);
 }
 
@@ -260,6 +303,7 @@ function loadSettings() {
       compactMode: typeof saved.compactMode === "boolean" ? saved.compactMode : false,
       titleTemplates: normalizeTitleTemplates(saved.titleTemplates, tagNames),
       tagNames,
+      cardColors: normalizeCardColors(saved.cardColors),
       statisticsGoals: normalizeStatisticsGoals(saved.statisticsGoals)
     };
   } catch (error) {
@@ -272,6 +316,7 @@ function loadSettings() {
     compactMode: false,
     titleTemplates: cloneTitleTemplates(DEFAULT_TITLE_TEMPLATES),
     tagNames: [...DEFAULT_TAGS],
+    cardColors: cloneCardColors(DEFAULT_CARD_COLORS),
     statisticsGoals: normalizeStatisticsGoals(DEFAULT_STATISTICS_GOALS)
   };
 }
@@ -323,6 +368,7 @@ function normalizeStoredRecord(raw) {
     classSize: size,
     tags,
     status,
+    cardColor: normalizeCardColor(raw.cardColor),
     createdAt: typeof raw.createdAt === "string" ? raw.createdAt : "",
     updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : "",
     pinnedAt: typeof raw.pinnedAt === "string" && raw.pinnedAt ? raw.pinnedAt : null
@@ -355,7 +401,7 @@ function persistRecords(nextRecords) {
 // ---------- 第5段階：CSV出力・読み込み・完全バックアップ ----------
 
 const CSV_EXPORT_HEADERS = [
-  "id", "date", "title", "classSize", "tags",
+  "id", "date", "title", "classSize", "tags", "cardColor",
   ...Array.from({ length: MAX_CLASS_SIZE }, (_, index) => `status_${index + 1}`),
   "createdAt", "updatedAt", "pinnedAt"
 ];
@@ -403,6 +449,7 @@ function createRecordsCsv() {
       record.title,
       record.classSize,
       JSON.stringify(record.tags || []),
+      record.cardColor || "",
       ...Array.from({ length: MAX_CLASS_SIZE }, (_, index) => record.status?.[index + 1] || ""),
       record.createdAt || "",
       record.updatedAt || "",
@@ -428,6 +475,7 @@ function getCurrentSettingsSnapshot() {
     compactMode,
     titleTemplates: cloneTitleTemplates(titleTemplates),
     tagNames: [...tagNames],
+    cardColors: cloneCardColors(cardColors),
     statisticsGoals: cloneStatisticsGoals()
   };
 }
@@ -565,6 +613,7 @@ function parseCsvImport(text) {
         title: cell("title"),
         classSize: importedSize,
         tags,
+        cardColor: columnIndex.cardcolor !== undefined ? cell("cardcolor") : "",
         status,
         createdAt: columnIndex.createdat !== undefined ? cell("createdat") : "",
         updatedAt: columnIndex.updatedat !== undefined ? cell("updatedat") : "",
@@ -724,6 +773,7 @@ function validateBackupSettings(raw) {
     compactMode: raw.compactMode,
     titleTemplates: normalizeTitleTemplates(raw.titleTemplates, normalizedTags),
     tagNames: normalizedTags,
+    cardColors: normalizeCardColors(raw.cardColors),
     // 旧版バックアップに目標設定がない場合は、初期値（80％・期限内）を補います。
     statisticsGoals: normalizeStatisticsGoals(raw.statisticsGoals)
   };
@@ -848,6 +898,33 @@ function createDefaultRecordTitle(dateKey, excludeRecordId = null) {
   return `${baseTitle}${suffix}`;
 }
 
+function populateCardColorSelect(select, selectedValue = "") {
+  if (!select) return;
+  const safeSelected = normalizeCardColor(selectedValue);
+  select.replaceChildren();
+  const noneOption = document.createElement("option");
+  noneOption.value = "";
+  noneOption.textContent = "色なし（標準）";
+  select.appendChild(noneOption);
+  for (const color of cardColors) {
+    const option = document.createElement("option");
+    option.value = color.value;
+    option.textContent = color.name;
+    select.appendChild(option);
+  }
+  if (safeSelected && !cardColors.some((color) => color.value === safeSelected)) {
+    const unknown = document.createElement("option");
+    unknown.value = safeSelected;
+    unknown.textContent = "登録外の色（既存記録）";
+    select.appendChild(unknown);
+  }
+  select.value = safeSelected;
+}
+
+function renderRecordCardColorSelect(selectedValue = "") {
+  populateCardColorSelect(recordCardColorSelect, selectedValue);
+}
+
 function currentRecordPayload() {
   const date = recordDateInput.dataset.dateKey || "";
   if (!isValidDateKey(date)) return null;
@@ -864,7 +941,8 @@ function currentRecordPayload() {
     title,
     classSize,
     tags: [...new Set(selectedTags.filter((tag) => tagNames.includes(tag)))],
-    status
+    status,
+    cardColor: normalizeCardColor(recordCardColorSelect?.value || "")
   };
 }
 
@@ -874,7 +952,8 @@ function recordFingerprint(record) {
     title: record.title,
     classSize: record.classSize,
     tags: record.tags,
-    status: record.status
+    status: record.status,
+    cardColor: normalizeCardColor(record.cardColor || "")
   });
 }
 
@@ -1035,8 +1114,16 @@ function renderQuickEditModeControls() {
 function setQuickEditMode(mode) {
   quickEditMode = mode === "gray" ? "gray" : "both";
   renderQuickEditModeControls();
-  updateHomeRecordViews();
-  if (!recordsScreen.classList.contains("hidden")) renderAllRecords();
+  // 表示モードの切り替えでは、現在の並び順を維持したまま番号欄だけを描き直します。
+  refreshRenderedQuickEditPanels();
+}
+
+function refreshRenderedQuickEditPanels() {
+  document.querySelectorAll(".saved-record-item[data-record-id]").forEach((item) => {
+    const record = records.find((entry) => entry.id === item.dataset.recordId);
+    const oldPanel = item.querySelector(".saved-record-quick-edit");
+    if (record && oldPanel) oldPanel.replaceWith(createQuickEditPanel(record));
+  });
 }
 
 function commitQuickEditStatus(recordId, number, nextStatus) {
@@ -1044,12 +1131,15 @@ function commitQuickEditStatus(recordId, number, nextStatus) {
   if (!target || number < 1 || number > target.classSize) return;
   if (target.status[number] === nextStatus) return;
 
-  // 一覧上の提出状況だけを更新します。updatedAtは変えず、最近の記録や検索結果の並び順を維持します。
+  // 更新日時は更新しますが、現在表示中のカードはDOM上の位置を保ちます。
+  // 画面を離れて戻ったときに、最近順・検索順が新しい更新日時を反映します。
+  const now = new Date().toISOString();
   const nextRecords = records.map((record) => {
     if (record.id !== recordId) return record;
     return {
       ...record,
-      status: { ...record.status, [number]: nextStatus }
+      status: { ...record.status, [number]: nextStatus },
+      updatedAt: now
     };
   });
 
@@ -1058,8 +1148,23 @@ function commitQuickEditStatus(recordId, number, nextStatus) {
   const visibleKey = `${recordId}:${number}`;
   if (nextStatus === "○") quickEditYellowVisible.add(visibleKey);
   else quickEditYellowVisible.delete(visibleKey);
-  updateHomeRecordViews();
-  if (!recordsScreen.classList.contains("hidden")) renderAllRecords();
+  updateRenderedRecordCard(recordId);
+}
+
+function updateRenderedRecordCard(recordId) {
+  const record = records.find((item) => item.id === recordId);
+  if (!record) return;
+  document.querySelectorAll(".saved-record-item[data-record-id]").forEach((item) => {
+    if (item.dataset.recordId !== recordId) return;
+    const counts = { "○": 0, "△": 0, "×": 0 };
+    for (let number = 1; number <= record.classSize; number += 1) {
+      counts[record.status[number]] = (counts[record.status[number]] || 0) + 1;
+    }
+    const meta = item.querySelector(".saved-record-meta");
+    if (meta) meta.textContent = `○ ${counts["○"]}　△ ${counts["△"]}　× ${counts["×"]}`;
+    const oldPanel = item.querySelector(".saved-record-quick-edit");
+    if (oldPanel) oldPanel.replaceWith(createQuickEditPanel(record));
+  });
 }
 
 function applyQuickEditNumberButtonStatus(button, status, number) {
@@ -1085,6 +1190,7 @@ function handleQuickEditNumberClick(event, recordId, number) {
     quickEditClickStarts.delete(key);
     quickEditClickPreviewStatuses.delete(key);
     const nextStatus = startingStatus === "△" ? "×" : (startingStatus === "○" ? "×" : "△");
+    applyQuickEditNumberButtonStatus(event.currentTarget, nextStatus, number);
     commitQuickEditStatus(recordId, number, nextStatus);
     return;
   }
@@ -1186,7 +1292,9 @@ function renderRecentRecords(items, emptyMessage, listKind = "recent") {
 
   for (const record of items) {
     const item = document.createElement("article");
-    item.className = "saved-record-item";
+    item.className = `saved-record-item${record.cardColor ? " has-record-card-color" : ""}`;
+    item.dataset.recordId = record.id;
+    if (record.cardColor) item.style.setProperty("--saved-record-card-bg", record.cardColor);
 
     const content = document.createElement("button");
     content.type = "button";
@@ -1415,6 +1523,7 @@ function duplicateRecordById(id) {
   clickStartStatuses.clear();
   selectedTags = source.tags.filter((tag) => tagNames.includes(tag));
   recordTitleInput.value = source.title;
+  renderRecordCardColorSelect(source.cardColor || "");
   setRecordDate(getTodayDateKey());
   renderButtons();
   renderTitleTemplateButtons();
@@ -1473,6 +1582,7 @@ function openSavedRecord(id, returnTo = "home") {
   }
   selectedTags = [...record.tags];
   recordTitleInput.value = record.title;
+  renderRecordCardColorSelect(record.cardColor || "");
   setRecordDate(record.date);
   currentCheckTouched = false;
   lastSavedCurrentFingerprint = recordFingerprint(record);
@@ -2639,6 +2749,7 @@ function saveStatisticsGoal(mode) {
     compactMode,
     titleTemplates: cloneTitleTemplates(titleTemplates),
     tagNames: [...tagNames],
+    cardColors: cloneCardColors(cardColors),
     statisticsGoals: nextGoals
   };
   if (!saveSettings(nextSettings)) return;
@@ -2695,6 +2806,7 @@ function openNewCheck() {
   clickStartStatuses.clear();
   selectedTags = [];
   recordTitleInput.value = "";
+  renderRecordCardColorSelect("");
   setRecordDate(getTodayDateKey());
   renderButtons();
   renderTitleTemplateButtons();
@@ -2722,11 +2834,13 @@ function openSettings() {
   settingsReturnScreen = checkScreen.classList.contains("hidden") ? "home" : "check";
   draftTitleTemplates = cloneTitleTemplates(titleTemplates);
   draftTagNames = [...tagNames];
+  draftCardColors = cloneCardColors(cardColors);
   classSizeInput.value = String(defaultClassSize);
   soundEnabledInput.checked = soundEnabled;
   soundVolumeInput.value = String(soundVolume);
   renderTemplateManagerList(templateManagerList, draftTitleTemplates);
   renderManagerList(tagManagerList, draftTagNames, "tag");
+  renderCardColorManagerList();
   updateSoundControls();
   showScreen("settings");
 }
@@ -2749,6 +2863,7 @@ function applyDraftSettings({ notify = false, allowInvalidClassSize = false } = 
     compactMode,
     titleTemplates: cloneTitleTemplates(draftTitleTemplates),
     tagNames: [...draftTagNames],
+    cardColors: cloneCardColors(draftCardColors),
     statisticsGoals: cloneStatisticsGoals()
   };
   if (!saveSettings(nextSettings)) return false;
@@ -2758,6 +2873,7 @@ function applyDraftSettings({ notify = false, allowInvalidClassSize = false } = 
   soundVolume = nextSettings.soundVolume;
   titleTemplates = cloneTitleTemplates(draftTitleTemplates);
   tagNames = [...draftTagNames];
+  cardColors = cloneCardColors(draftCardColors);
   const previousSelectedTags = [...selectedTags];
   selectedTags = selectedTags.filter((tag) => tagNames.includes(tag));
   const activeCheck = settingsReturnScreen === "check";
@@ -2772,6 +2888,8 @@ function applyDraftSettings({ notify = false, allowInvalidClassSize = false } = 
   }
   renderTitleTemplateButtons();
   renderRecordTagChoices();
+  renderRecordCardColorSelect(recordCardColorSelect?.value || "");
+  renderCardColorManagerList();
   if (notify) showToast("設定を自動保存しました。");
   return true;
 }
@@ -2788,6 +2906,10 @@ function renderTitleTemplateButtons() {
     button.type = "button";
     button.className = "template-button";
     button.textContent = template.title;
+    if (template.cardColor) {
+      button.style.backgroundColor = template.cardColor;
+      button.style.borderColor = "#cbd5e1";
+    }
     const associatedTagNames = template.tags.filter((tag) => tagNames.includes(tag));
     if (associatedTagNames.length) {
       button.title = `関連タグ：${associatedTagNames.join("・")}`;
@@ -2795,6 +2917,7 @@ function renderTitleTemplateButtons() {
     }
     button.addEventListener("click", () => {
       recordTitleInput.value = template.title;
+      renderRecordCardColorSelect(template.cardColor || "");
       // 定型タイトルを選ぶと、そのタイトルに登録したタグへ切り替えます。
       // 反映後もチェック画面で自由に追加・解除できます。
       selectedTags = [...associatedTagNames];
@@ -2853,6 +2976,7 @@ function persistManagerChanges() {
   if (saved) {
     renderTemplateManagerList(templateManagerList, draftTitleTemplates);
     renderManagerList(tagManagerList, draftTagNames, "tag");
+    renderCardColorManagerList();
   }
 }
 
@@ -2883,6 +3007,11 @@ function renderTemplateManagerList(container, items) {
     const name = document.createElement("span");
     name.className = "manager-name";
     name.textContent = template.title;
+    if (template.cardColor) {
+      name.style.backgroundColor = template.cardColor;
+      name.style.borderRadius = "5px";
+      name.style.padding = "3px 6px";
+    }
 
     const actions = document.createElement("div");
     actions.className = "manager-actions";
@@ -2935,6 +3064,21 @@ function renderTemplateManagerList(container, items) {
     actions.append(moveUp, moveDown, edit, remove);
     row.append(name, actions);
 
+    const colorArea = document.createElement("div");
+    colorArea.className = "template-manager-color";
+    const colorCaption = document.createElement("label");
+    colorCaption.className = "template-manager-tags-caption";
+    colorCaption.textContent = "カード色";
+    const colorSelect = document.createElement("select");
+    colorSelect.className = "template-card-color-select";
+    populateCardColorSelect(colorSelect, template.cardColor || "");
+    colorSelect.addEventListener("change", () => {
+      template.cardColor = normalizeCardColor(colorSelect.value);
+      persistManagerChanges();
+      showToast(`「${template.title}」のカード色を保存しました。`);
+    });
+    colorArea.append(colorCaption, colorSelect);
+
     const tagArea = document.createElement("div");
     tagArea.className = "template-manager-tags";
     const tagCaption = document.createElement("span");
@@ -2974,9 +3118,44 @@ function renderTemplateManagerList(container, items) {
       tagArea.appendChild(choices);
     }
 
-    card.append(row, tagArea);
+    card.append(row, colorArea, tagArea);
     container.appendChild(card);
   });
+}
+
+function renderCardColorManagerList() {
+  if (!cardColorManagerList) return;
+  cardColorManagerList.replaceChildren();
+  for (const color of draftCardColors) {
+    const chip = document.createElement("div");
+    chip.className = "card-color-manager-chip";
+    const swatch = document.createElement("span");
+    swatch.className = "card-color-swatch";
+    swatch.style.backgroundColor = color.value;
+    const name = document.createElement("span");
+    name.className = "card-color-manager-name";
+    name.textContent = color.name;
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "card-color-remove";
+    const isDefault = DEFAULT_CARD_COLORS.some((item) => item.value === color.value);
+    remove.textContent = isDefault ? "標準" : "削除";
+    remove.disabled = isDefault;
+    remove.title = isDefault ? "標準色は削除できません" : "追加した色を削除";
+    remove.addEventListener("click", () => {
+      const inUseByTemplate = draftTitleTemplates.some((item) => item.cardColor === color.value);
+      const inUseByRecord = records.some((item) => item.cardColor === color.value);
+      const inUseNow = recordCardColorSelect?.value === color.value;
+      if (inUseByTemplate || inUseByRecord || inUseNow) {
+        showToast("この色は定型タイトルまたは記録で使用中のため削除できません。");
+        return;
+      }
+      draftCardColors = draftCardColors.filter((item) => item.value !== color.value);
+      persistManagerChanges();
+    });
+    chip.append(swatch, name, remove);
+    cardColorManagerList.appendChild(chip);
+  }
 }
 
 function moveManagerItem(items, index, direction, container, kind) {
@@ -3350,6 +3529,7 @@ tagMatchOrButton.addEventListener("click", () => setTagSearchMode("or"));
 tagMatchAndButton.addEventListener("click", () => setTagSearchMode("and"));
 document.getElementById("clearRecordSearchButton").addEventListener("click", clearRecordSearch);
 recordTitleInput.addEventListener("input", scheduleCurrentCheckAutoSave);
+recordCardColorSelect.addEventListener("change", scheduleCurrentCheckAutoSave);
 document.getElementById("backFromSettingsButton").addEventListener("click", goBackFromSettings);
 settingsButtons.forEach((button) => button.addEventListener("click", openSettings));
 backToRecentButton.addEventListener("click", showRecentRecords);
@@ -3367,7 +3547,7 @@ document.getElementById("todayMonthButton").addEventListener("click", jumpCalend
 
 displayModeButton.addEventListener("click", () => {
   const nextMode = !compactMode;
-  const saved = saveSettings({ classSize: defaultClassSize, soundEnabled, soundVolume, compactMode: nextMode, titleTemplates, tagNames, statisticsGoals: cloneStatisticsGoals() });
+  const saved = saveSettings({ classSize: defaultClassSize, soundEnabled, soundVolume, compactMode: nextMode, titleTemplates, tagNames, cardColors, statisticsGoals: cloneStatisticsGoals() });
   compactMode = nextMode;
   applyDisplayMode();
   if (saved) showToast(compactMode ? "コンパクト表示に切り替えました" : "標準表示に切り替えました");
@@ -3402,10 +3582,24 @@ document.getElementById("addTemplateButton").addEventListener("click", () => {
   if (!value) { showToast("追加するタイトルを入力してください。"); templateAddInput.focus(); return; }
   if (draftTitleTemplates.some((item) => item.title === value)) { showToast("同じタイトルがすでにあります。"); templateAddInput.focus(); return; }
   if (draftTitleTemplates.length >= 30) { showToast("定型タイトルは30件まで登録できます。"); return; }
-  draftTitleTemplates.push({ title: value, tags: [] });
+  draftTitleTemplates.push({ title: value, tags: [], cardColor: "" });
   templateAddInput.value = "";
   persistManagerChanges();
 });
+document.getElementById("addCardColorButton").addEventListener("click", () => {
+  const name = cardColorNameInput.value.trim();
+  const value = normalizeCardColor(cardColorValueInput.value);
+  if (!name) { showToast("色の名前を入力してください。"); cardColorNameInput.focus(); return; }
+  if (!value) { showToast("色を選択してください。"); return; }
+  if (draftCardColors.length >= MAX_CARD_COLORS) { showToast(`背景色は${MAX_CARD_COLORS}色まで登録できます。`); return; }
+  if (draftCardColors.some((item) => item.value === value)) { showToast("同じ色がすでに登録されています。"); return; }
+  if (draftCardColors.some((item) => item.name === name)) { showToast("同じ色の名前がすでに登録されています。"); return; }
+  draftCardColors.push({ name: name.slice(0, 16), value });
+  cardColorNameInput.value = "";
+  persistManagerChanges();
+  showToast(`背景色「${name}」を追加しました。`);
+});
+cardColorNameInput.addEventListener("keydown", (event) => { if (event.key === "Enter") { event.preventDefault(); document.getElementById("addCardColorButton").click(); } });
 document.getElementById("addTagButton").addEventListener("click", () => addManagerItem(tagAddInput, draftTagNames, tagManagerList, "tag"));
 templateAddInput.addEventListener("keydown", (event) => { if (event.key === "Enter") { event.preventDefault(); document.getElementById("addTemplateButton").click(); } });
 tagAddInput.addEventListener("keydown", (event) => { if (event.key === "Enter") { event.preventDefault(); document.getElementById("addTagButton").click(); } });
@@ -3435,9 +3629,10 @@ document.getElementById("deleteAllRecordsButton").addEventListener("click", () =
 });
 
 document.getElementById("resetSettingsButton").addEventListener("click", () => {
-  if (!window.confirm("学級人数・音・表示・定型タイトル・タグを初期設定に戻しますか？\n保存済みの提出記録は削除されません。")) return;
+  if (!window.confirm("学級人数・音・表示・定型タイトル・タグ・背景色を初期設定に戻しますか？\n保存済みの提出記録は削除されません。記録に設定済みの背景色は維持されます。")) return;
   draftTitleTemplates = cloneTitleTemplates(DEFAULT_TITLE_TEMPLATES);
   draftTagNames = [...DEFAULT_TAGS];
+  draftCardColors = cloneCardColors(DEFAULT_CARD_COLORS);
   classSizeInput.value = String(DEFAULT_CLASS_SIZE);
   soundEnabledInput.checked = DEFAULT_SOUND_ENABLED;
   soundVolumeInput.value = String(DEFAULT_SOUND_VOLUME);
