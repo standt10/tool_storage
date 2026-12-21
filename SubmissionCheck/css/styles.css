@@ -1459,3 +1459,28 @@ dialog::backdrop { background: rgba(15, 23, 42, 0.42); backdrop-filter: blur(2px
   .quick-edit-number { height: 32px; min-height: 32px; font-size: .8rem; }
   .saved-record-item { grid-template-columns: minmax(0, 1fr) auto; }
 }
+
+
+/* 第7段階追加：提出物カードの背景色 */
+.record-card-color-entry { margin-top: 9px; display: grid; grid-template-columns: auto minmax(120px, 1fr); align-items: center; gap: 5px 8px; }
+.record-card-color-entry .field-label { margin: 0; font-size: .68rem; }
+.record-card-color-entry .input-note { grid-column: 1 / -1; margin: 0; font-size: .62rem; }
+.record-card-color-select, .template-card-color-select { min-width: 0; min-height: 30px; padding: 4px 8px; border: 1px solid #d8e0ea; border-radius: 7px; background: #fff; color: #344054; font-size: .7rem; }
+.template-manager-color { margin: 6px 0 0 2px; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+.template-card-color-select { min-width: 150px; max-width: 100%; }
+.template-manager-card .manager-name { padding: 3px 6px; border-radius: 5px; }
+.card-color-manager-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 7px 0 9px; }
+.card-color-manager-chip { min-height: 30px; padding: 3px 6px; display: inline-flex; align-items: center; gap: 6px; border: 1px solid #e1e7ef; border-radius: 8px; background: #fff; }
+.card-color-swatch { width: 18px; height: 18px; flex: 0 0 auto; border: 1px solid rgba(52,64,84,.18); border-radius: 5px; }
+.card-color-manager-name { color: #344054; font-size: .68rem; font-weight: 650; }
+.card-color-remove { min-height: 23px; padding: 2px 5px; border: 1px solid #e5d2d2; border-radius: 5px; background: #fffafa; color: #9b5555; font-size: .6rem; cursor: pointer; }
+.card-color-remove:disabled { opacity: .35; cursor: not-allowed; }
+.card-color-add-row { display: grid; grid-template-columns: minmax(0,1fr) 43px auto; align-items: center; gap: 6px; }
+.card-color-add-row input[type="color"] { width: 40px; height: 32px; padding: 2px; border: 1px solid #d8e0ea; border-radius: 7px; background: #fff; }
+.saved-record-item.has-record-card-color { background: var(--saved-record-card-bg); border-color: #d9dfe7; }
+.saved-record-item.has-record-card-color .saved-record-content { border-radius: 6px; }
+@media (max-width: 420px) {
+  .record-card-color-entry { grid-template-columns: 1fr; gap: 4px; }
+  .card-color-add-row { grid-template-columns: minmax(0,1fr) 39px; }
+  .card-color-add-row .small-primary-button { grid-column: 1 / -1; }
+}
