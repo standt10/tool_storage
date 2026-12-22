@@ -20,11 +20,14 @@
           </div>
         </div>
         <div class="header-actions home-header-actions">
+          <button class="new-record-top-button" id="newRecordButton" type="button" aria-label="新しいチェックを始める" title="新規作成">
+            <span aria-hidden="true">＋</span><span>新規作成</span>
+          </button>
           <button class="primary-button stats-open-button" id="openStatisticsButton" type="button" aria-label="提出率の集計を開く" title="提出率の集計">
-            <span aria-hidden="true">▥</span><span>提出率の集計</span>
+            <span aria-hidden="true">%</span><span>提出率の集計</span>
           </button>
           <button class="primary-button data-management-open-button" id="openDataManagementButton" type="button" aria-label="データ管理を開く" title="データ管理">
-            <span aria-hidden="true">⇧</span><span>データ管理</span>
+            <span aria-hidden="true">💾</span><span>データ管理</span>
           </button>
           <button class="settings-button" type="button" data-open-settings>
             <span aria-hidden="true">⚙</span><span>設定</span>
@@ -34,55 +37,15 @@
 
       <div class="home-layout">
         <div class="home-column home-left">
-          <section class="home-card create-card">
-            <div class="section-heading">
-              <div>
-                <h2>新規作成</h2>
-                <p>新しい提出物のチェックを始めます。</p>
-              </div>
-              <span class="heading-icon" aria-hidden="true">＋</span>
-            </div>
-            <button class="create-button" id="newRecordButton" type="button">
-              <span class="create-button-plus" aria-hidden="true">＋</span>
-              <span>新しいチェックを始める</span>
-              <span class="button-arrow" aria-hidden="true">›</span>
-            </button>
-          </section>
-
-          <section class="home-card pinned-card">
-            <div class="section-heading compact-heading">
-              <div>
-                <h2>ピン留め</h2>
-                <p>よく使う記録をすぐに開けます。</p>
-              </div>
-              <div class="pinned-heading-actions">
-                <span class="section-count" id="pinnedCount">0件</span>
-                <div class="quick-edit-mode-toggle" role="group" aria-label="ピン留めの表示対象">
-                  <button class="quick-edit-mode-button is-active" type="button" data-quick-edit-mode="both" aria-pressed="true">灰色と緑色</button>
-                  <button class="quick-edit-mode-button" type="button" data-quick-edit-mode="gray" aria-pressed="false">灰色のみ</button>
-                </div>
-              </div>
-            </div>
-            <div class="record-list pinned-list" id="pinnedList">
-              <div class="empty-state">
-                <span class="empty-icon" aria-hidden="true">📌</span>
-                <strong>ピン留めはまだありません</strong>
-                <span>記録カードのピンを押すと、ここに登録できます。</span>
-              </div>
-            </div>
-          </section>
-        </div>
-
-        <div class="home-column home-right">
           <section class="home-card recent-card">
             <div class="section-heading compact-heading">
               <div>
                 <h2 id="recentTitle">最近の記録</h2>
-                <p id="recentSubtitle">新しい記録を5件表示します。</p>
+                <p id="recentSubtitle">新しい順に表示｜シングル：黄色⇔灰色／ダブル：緑色⇔灰色</p>
               </div>
               <div class="recent-heading-actions">
                 <span class="section-count" id="recordTotalCount">0件</span>
-                <div class="quick-edit-mode-toggle" role="group" aria-label="最近の記録の表示対象">
+                <div class="quick-edit-mode-toggle" role="group" aria-label="最近の記録の表示対象" data-quick-edit-scope="recent">
                   <button class="quick-edit-mode-button is-active" type="button" data-quick-edit-mode="both" aria-pressed="true">灰色と緑色</button>
                   <button class="quick-edit-mode-button" type="button" data-quick-edit-mode="gray" aria-pressed="false">灰色のみ</button>
                 </div>
@@ -95,6 +58,31 @@
                 <span class="empty-icon" aria-hidden="true">🗂</span>
                 <strong>記録はまだありません</strong>
                 <span>保存した記録を選ぶと、内容を開いて確認・編集できます。</span>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <div class="home-column home-right">
+          <section class="home-card pinned-card">
+            <div class="section-heading compact-heading">
+              <div>
+                <h2>ピン留め</h2>
+                <p>よく使う記録をすぐに開けます。</p>
+              </div>
+              <div class="pinned-heading-actions">
+                <span class="section-count" id="pinnedCount">0件</span>
+                <div class="quick-edit-mode-toggle" role="group" aria-label="ピン留めの表示対象" data-quick-edit-scope="pinned">
+                  <button class="quick-edit-mode-button is-active" type="button" data-quick-edit-mode="both" aria-pressed="true">灰色と緑色</button>
+                  <button class="quick-edit-mode-button" type="button" data-quick-edit-mode="gray" aria-pressed="false">灰色のみ</button>
+                </div>
+              </div>
+            </div>
+            <div class="record-list pinned-list" id="pinnedList">
+              <div class="empty-state">
+                <span class="empty-icon" aria-hidden="true">📌</span>
+                <strong>ピン留めはまだありません</strong>
+                <span>記録カードのピンを押すと、ここに登録できます。</span>
               </div>
             </div>
           </section>
@@ -144,57 +132,68 @@
       </header>
 
       <section class="check-editor" aria-label="提出物の情報">
-        <div class="title-entry">
-          <div class="record-meta-fields">
-            <div class="date-entry" id="recordDateEntry">
-              <label class="field-label" for="recordDateInput">記録日</label>
-              <div class="date-control">
-                <input id="recordDateInput" class="date-input" type="text" readonly required
-                  aria-haspopup="dialog" aria-expanded="false" aria-controls="recordDatePicker">
-                <button class="date-picker-trigger" id="openRecordDatePicker" type="button"
-                  aria-label="カレンダーを開く" aria-haspopup="dialog" aria-expanded="false" aria-controls="recordDatePicker">▦</button>
-              </div>
-              <div class="record-date-picker hidden" id="recordDatePicker" role="dialog" aria-label="記録日を選択">
-                <div class="record-date-picker-header">
-                  <button class="date-picker-nav" id="recordDatePreviousMonth" type="button" aria-label="前の月">‹</button>
-                  <strong id="recordDateMonthLabel">2026年（令和８年）12月</strong>
-                  <button class="date-picker-nav" id="recordDateNextMonth" type="button" aria-label="次の月">›</button>
-                </div>
-                <div class="record-date-picker-tools">
-                  <button class="date-picker-today" id="recordDateTodayButton" type="button">今日</button>
-                </div>
-                <div class="record-date-picker-grid" id="recordDateCalendarGrid"></div>
-              </div>
+        <div class="record-meta-fields">
+          <div class="date-entry" id="recordDateEntry">
+            <div class="date-control">
+              <input id="recordDateInput" class="date-input" type="text" readonly required
+                aria-label="記録日" placeholder="記録日" aria-haspopup="dialog" aria-expanded="false" aria-controls="recordDatePicker">
             </div>
-            <div class="title-field-entry">
-              <label class="field-label" for="recordTitleInput">提出物のタイトル</label>
-              <input id="recordTitleInput" class="title-input" type="text" maxlength="60" placeholder="例：漢字ドリル">
+            <div class="record-date-picker hidden" id="recordDatePicker" role="dialog" aria-label="記録日を選択">
+              <div class="record-date-picker-header">
+                <button class="date-picker-nav" id="recordDatePreviousMonth" type="button" aria-label="前の月">‹</button>
+                <strong id="recordDateMonthLabel">2026年（令和８年）12月</strong>
+                <button class="date-picker-nav" id="recordDateNextMonth" type="button" aria-label="次の月">›</button>
+              </div>
+              <div class="record-date-picker-tools">
+                <button class="date-picker-today" id="recordDateTodayButton" type="button">今日</button>
+              </div>
+              <div class="record-date-picker-grid" id="recordDateCalendarGrid"></div>
             </div>
           </div>
-          <div class="template-area">
-            <span class="template-caption">定型タイトル</span>
-            <div class="template-buttons" id="titleTemplateButtons"></div>
+          <div class="title-field-entry">
+            <input id="recordTitleInput" class="title-input" type="text" maxlength="15" placeholder="タイトル（15字以内）" aria-label="提出物のタイトル（15字以内）">
           </div>
-        </div>
-        <div class="tag-entry">
-          <div class="tag-entry-heading">
-            <span class="field-label">タグ（複数選択可）</span>
-            <span class="tag-selection-count" id="selectedTagCount">0件選択中</span>
-          </div>
-          <div class="tag-checkboxes" id="recordTagChoices"></div>
           <div class="record-card-color-entry">
-            <label class="field-label" for="recordCardColorSelect">一覧カードの背景色</label>
-            <select id="recordCardColorSelect" class="record-card-color-select">
-              <option value="">色なし（標準）</option>
+            <select id="recordCardColorSelect" class="record-card-color-select" aria-label="一覧カードの背景色" title="一覧カードの背景色">
+              <option value="">背景色：標準</option>
             </select>
-            <span class="input-note">定型タイトルを選ぶと、登録した色が自動で選択されます。</span>
           </div>
+          <div class="record-meta-tags" id="currentRecordTags" aria-label="現在選択中のタグ"></div>
         </div>
+
+        <div class="check-editor-details hidden" id="checkEditorDetails">
+          <section class="check-editor-detail-group" aria-label="定型タイトル">
+            <div class="check-editor-detail-heading">定型タイトル</div>
+            <div class="template-buttons" id="titleTemplateButtons"></div>
+          </section>
+          <section class="check-editor-detail-group" aria-label="タグ">
+            <div class="check-editor-detail-heading">
+              <span>タグ</span>
+              <span class="tag-selection-count" id="selectedTagCount">0件選択中</span>
+            </div>
+            <div class="tag-checkboxes" id="recordTagChoices"></div>
+          </section>
+        </div>
+        <button class="check-editor-details-toggle" id="toggleCheckEditorDetails" type="button"
+          aria-label="定型タイトルとタグを表示" title="定型タイトルとタグを表示" aria-expanded="false" aria-controls="checkEditorDetails">
+          <span id="checkEditorDetailsToggleIcon" aria-hidden="true">⌄</span>
+        </button>
       </section>
 
       <section class="panel" aria-label="提出状況">
         <div class="summary">
           <div class="summary-main" id="submittedCount">提出 0 / 25人</div>
+          <div class="voice-area">
+            <button class="voice-button" id="voiceButton" type="button">
+              <span class="mic-icon" aria-hidden="true">🎙</span>
+              <span id="voiceButtonText">音声入力を開始</span>
+            </button>
+            <div class="voice-message" aria-live="polite">
+              <div class="voice-status" id="voiceStatus" role="status">音声入力を開始できます。</div>
+              <div class="voice-recognition" id="voiceRecognition">認識結果：まだありません</div>
+              <div class="voice-hint">数字＋「番」で読み上げると認識されやすくなります。</div>
+            </div>
+          </div>
           <div class="summary-detail" aria-live="polite">
             <span class="summary-chip chip-complete" id="completeCount">○ 0人</span>
             <span class="summary-chip chip-other" id="otherCount">△ 0人</span>
@@ -203,17 +202,6 @@
         </div>
         <div class="progress-track" role="progressbar" aria-label="提出率" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
           <div class="progress-fill" id="progressFill"></div>
-        </div>
-        <div class="voice-area">
-          <button class="voice-button" id="voiceButton" type="button">
-            <span class="mic-icon" aria-hidden="true">🎙</span>
-            <span id="voiceButtonText">音声入力を開始</span>
-          </button>
-          <div class="voice-message" aria-live="polite">
-            <div class="voice-status" id="voiceStatus" role="status">音声入力を開始できます。</div>
-            <div class="voice-recognition" id="voiceRecognition">認識結果：まだありません</div>
-            <div class="voice-hint">数字＋「番」で読み上げると認識されやすくなります。</div>
-          </div>
         </div>
         <div class="number-grid" id="numberGrid" aria-label="出席番号"></div>
         <div class="legend" aria-label="色の意味">
@@ -293,11 +281,17 @@
       </section>
 
       <section class="home-card all-records-card" aria-label="検索結果">
-        <div class="section-heading compact-heading">
-          <div><h2>記録一覧</h2><p id="recordSearchSummary">タイトルを押すと編集できます。複製・ピン留め・削除も行えます。</p></div>
+        <div class="section-heading compact-heading all-records-heading">
+          <div class="all-records-heading-main">
+            <div class="records-heading-title-row">
+              <h2>記録一覧</h2>
+              <nav class="records-pagination" id="recordPagination" aria-label="記録一覧のページ"></nav>
+            </div>
+            <p id="recordSearchSummary">タイトルを押すと編集できます。複製・ピン留め・削除も行えます。</p>
+          </div>
           <div class="records-result-actions">
             <span class="section-count" id="recordSearchResultCount">0件</span>
-            <div class="quick-edit-mode-toggle" role="group" aria-label="検索結果の表示対象">
+            <div class="quick-edit-mode-toggle" role="group" aria-label="検索結果の表示対象" data-quick-edit-scope="all">
               <button class="quick-edit-mode-button is-active" type="button" data-quick-edit-mode="both" aria-pressed="true">灰色と緑色</button>
               <button class="quick-edit-mode-button" type="button" data-quick-edit-mode="gray" aria-pressed="false">灰色のみ</button>
             </div>
@@ -546,7 +540,7 @@
             <div class="section-heading"><div><h2>一覧カードの背景色</h2><p>記録一覧で使う背景色を管理します。定型タイトルの一覧を見やすくするため、ここで色を追加できます。</p></div></div>
             <div class="card-color-manager-list" id="cardColorManagerList"></div>
             <div class="card-color-add-row">
-              <input class="manager-input" id="cardColorNameInput" type="text" maxlength="16" placeholder="色の名前（例：水色）">
+              <input class="manager-input" id="cardColorNameInput" type="text" maxlength="10" placeholder="色の名前（10文字以内）">
               <input id="cardColorValueInput" type="color" value="#dceaf4" aria-label="追加する色">
               <button class="small-primary-button" id="addCardColorButton" type="button">色を追加</button>
             </div>
@@ -555,7 +549,7 @@
           <section class="home-card settings-card">
             <div class="section-heading"><div><h2>定型タイトル</h2><p>タイトルごとに関連タグと一覧カードの背景色を設定できます。選択すると自動で反映されます。</p></div></div>
             <div class="manager-list" id="templateManagerList"></div>
-            <div class="manager-add-row"><input class="manager-input" id="templateAddInput" type="text" maxlength="40" placeholder="タイトルを追加"><button class="small-primary-button" id="addTemplateButton" type="button">追加</button></div>
+            <div class="manager-add-row"><input class="manager-input" id="templateAddInput" type="text" maxlength="15" placeholder="定型タイトル（15字以内）"><button class="small-primary-button" id="addTemplateButton" type="button">追加</button></div>
           </section>
 
           <section class="home-card settings-card">
