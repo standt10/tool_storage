@@ -5,6 +5,7 @@
 
 const STORAGE_KEY = "submissionCheckerSettings_v1";
 const RECORDS_STORAGE_KEY = "submissionCheckerRecords_v1";
+const QUICK_EDIT_MODES_STORAGE_KEY = "submissionCheckerQuickEditModes_v1";
 const DEFAULT_CLASS_SIZE = 25;
 const MIN_CLASS_SIZE = 1;
 const MAX_CLASS_SIZE = 45;
@@ -63,6 +64,7 @@ const tagMatchAndButton = document.getElementById("tagMatchAndButton");
 const recordTagMatchDescription = document.getElementById("recordTagMatchDescription");
 const recordSearchSummary = document.getElementById("recordSearchSummary");
 const recordSearchResultCount = document.getElementById("recordSearchResultCount");
+const recordPagination = document.getElementById("recordPagination");
 const statsStudentSelect = document.getElementById("statsStudentSelect");
 const statsPersonalTitleFilter = document.getElementById("statsPersonalTitleFilter");
 const statsClassTitleSelect = document.getElementById("statsClassTitleSelect");
@@ -103,13 +105,16 @@ const settingsButtons = document.querySelectorAll("[data-open-settings]");
 const recordTitleInput = document.getElementById("recordTitleInput");
 const recordDateInput = document.getElementById("recordDateInput");
 const recordDateEntry = document.getElementById("recordDateEntry");
-const openRecordDatePickerButton = document.getElementById("openRecordDatePicker");
 const recordDatePicker = document.getElementById("recordDatePicker");
 const recordDateMonthLabel = document.getElementById("recordDateMonthLabel");
 const recordDateCalendarGrid = document.getElementById("recordDateCalendarGrid");
 const titleTemplateButtons = document.getElementById("titleTemplateButtons");
 const recordTagChoices = document.getElementById("recordTagChoices");
 const selectedTagCount = document.getElementById("selectedTagCount");
+const currentRecordTags = document.getElementById("currentRecordTags");
+const checkEditorDetails = document.getElementById("checkEditorDetails");
+const toggleCheckEditorDetailsButton = document.getElementById("toggleCheckEditorDetails");
+const checkEditorDetailsToggleIcon = document.getElementById("checkEditorDetailsToggleIcon");
 const templateManagerList = document.getElementById("templateManagerList");
 const tagManagerList = document.getElementById("tagManagerList");
 const cardColorManagerList = document.getElementById("cardColorManagerList");
@@ -168,18 +173,26 @@ let settingsReturnScreen = "home";
 let checkReturnScreen = "home";
 let selectedCalendarDate = "";
 let selectedSearchTags = new Set();
+// 記録一覧は、各カードの実際の高さを測定して白い枠に収まる単位でページ分けします。
+let recordsCurrentPage = 1;
+let recordsPageRanges = [];
+let recordsSearchDisplayOrderIds = null;
+let recordCardHeightCache = new Map();
+let recordMeasurementWidth = 0;
+let recordMeasurementAvailableHeight = 0;
 let tagSearchMode = "or";
 let statisticsMode = "personal";
 let selectedStatisticsTags = new Set();
 let statisticsTagMode = "or";
-// クイック編集の表示対象は、現在の画面表示中だけ保持します。
-let quickEditMode = "both";
+// 表示モードは一覧ごとに独立し、提出状況と一時表示は同じ記録・出席番号間で共有します。
+let quickEditModes = loadQuickEditModes();
 const quickEditClickTimers = new Map();
 const quickEditClickStarts = new Map();
-// クリック直後の色をすぐ画面へ反映し、ダブルクリック判定中も表示を保ちます。
+const quickEditClickListKinds = new Map();
+// クリック直後の色プレビューは、最近の記録・ピン留め・検索結果で共有します。
 const quickEditClickPreviewStatuses = new Map();
-// クイック編集で黄色にした番号は、同じ画面にいる間だけ一覧に残します。
-const quickEditYellowVisible = new Set();
+// 表示条件から外れる色へ変更した番号も、画面移動までは全一覧で共通して残します。
+const quickEditTemporaryVisible = new Set();
 let pendingCsvImport = null;
 let pendingJsonRestore = null;
 let calendarYear = new Date().getFullYear();
@@ -211,6 +224,43 @@ function normalizeCardColor(value) {
   return /^#[0-9a-f]{6}$/i.test(color) ? color.toUpperCase() : "";
 }
 
+function loadQuickEditModes() {
+  const defaults = { recent: "both", pinned: "both", all: "both" };
+  try {
+    const saved = JSON.parse(localStorage.getItem(QUICK_EDIT_MODES_STORAGE_KEY) || "{}");
+    return {
+      recent: saved?.recent === "gray" ? "gray" : defaults.recent,
+      pinned: saved?.pinned === "gray" ? "gray" : defaults.pinned,
+      all: saved?.all === "gray" ? "gray" : defaults.all
+    };
+  } catch (error) {
+    console.warn("一覧ごとの表示モードを読み込めませんでした。初期設定で起動します。", error);
+    return defaults;
+  }
+}
+
+function saveQuickEditModes() {
+  try {
+    localStorage.setItem(QUICK_EDIT_MODES_STORAGE_KEY, JSON.stringify(quickEditModes));
+  } catch (error) {
+    console.warn("一覧ごとの表示モードを保存できませんでした。", error);
+  }
+}
+
+function getQuickEditMode(listKind) {
+  return quickEditModes[listKind] === "gray" ? "gray" : "both";
+}
+
+function getQuickEditScopeFromButton(button) {
+  return button?.closest("[data-quick-edit-scope]")?.dataset.quickEditScope
+    || button?.dataset.quickEditScope
+    || "recent";
+}
+
+function getQuickEditRecordNumberKey(recordId, number) {
+  return `${recordId}:${number}`;
+}
+
 function cloneCardColors(items) {
   return items.map((item) => ({ name: item.name, value: item.value }));
 }
@@ -221,7 +271,7 @@ function normalizeCardColors(rawColors) {
   const usedValues = new Set(result.map((item) => item.value.toUpperCase()));
   for (const raw of rawColors) {
     if (!raw || typeof raw !== "object") continue;
-    const name = typeof raw.name === "string" ? raw.name.trim().slice(0, 16) : "";
+    const name = typeof raw.name === "string" ? [...raw.name.trim()].slice(0, 10).join("") : "";
     const value = normalizeCardColor(raw.value);
     if (!name || !value || usedValues.has(value)) continue;
     result.push({ name, value });
@@ -904,7 +954,7 @@ function populateCardColorSelect(select, selectedValue = "") {
   select.replaceChildren();
   const noneOption = document.createElement("option");
   noneOption.value = "";
-  noneOption.textContent = "色なし（標準）";
+  noneOption.textContent = "背景色：標準";
   select.appendChild(noneOption);
   for (const color of cardColors) {
     const option = document.createElement("option");
@@ -1084,19 +1134,20 @@ function updateHomeRecordViews() {
 
   let visibleRecords;
   if (selectedCalendarDate) {
+    // 日付を選択した場合は、その日の記録を件数制限なしで表示し、リスト内スクロールで確認します。
     visibleRecords = records
       .filter((record) => record.date === selectedCalendarDate)
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     const [, month, day] = selectedCalendarDate.split("-").map(Number);
     recentTitle.textContent = `${month}月${day}日の記録`;
-    recentSubtitle.textContent = `${visibleRecords.length}件の記録`;
+    recentSubtitle.textContent = `${visibleRecords.length}件表示（すべて）｜シングル：黄⇔灰／ダブル：緑⇔灰`;
     backToRecentButton.classList.remove("hidden");
   } else {
     visibleRecords = [...records]
       .sort((a, b) => b.date.localeCompare(a.date) || b.updatedAt.localeCompare(a.updatedAt))
-      .slice(0, 5);
+      .slice(0, 10);
     recentTitle.textContent = "最近の記録";
-    recentSubtitle.textContent = total ? `新しい順に${visibleRecords.length}件を表示` : "新しい記録を5件表示します。";
+    recentSubtitle.textContent = `${Math.min(total, 10)}件表示（最大10件）｜シングル：黄⇔灰／ダブル：緑⇔灰`;
     backToRecentButton.classList.add("hidden");
   }
 
@@ -1105,28 +1156,34 @@ function updateHomeRecordViews() {
 
 function renderQuickEditModeControls() {
   document.querySelectorAll("[data-quick-edit-mode]").forEach((button) => {
-    const active = button.dataset.quickEditMode === quickEditMode;
+    // data-quick-edit-scope はボタンの親グループに付いているため、closest() で取得します。
+    const scope = getQuickEditScopeFromButton(button);
+    const active = button.dataset.quickEditMode === getQuickEditMode(scope);
     button.classList.toggle("is-active", active);
     button.setAttribute("aria-pressed", String(active));
   });
 }
 
-function setQuickEditMode(mode) {
-  quickEditMode = mode === "gray" ? "gray" : "both";
+function setQuickEditMode(mode, scope) {
+  const safeScope = ["recent", "pinned", "all"].includes(scope) ? scope : "recent";
+  quickEditModes[safeScope] = mode === "gray" ? "gray" : "both";
+  saveQuickEditModes();
   renderQuickEditModeControls();
-  // 表示モードの切り替えでは、現在の並び順を維持したまま番号欄だけを描き直します。
-  refreshRenderedQuickEditPanels();
+  // 選択した一覧だけ、現在の並び順を維持したまま番号欄を描き直します。
+  refreshRenderedQuickEditPanels(safeScope);
+  if (safeScope === "all" && !recordsScreen.classList.contains("hidden")) renderAllRecords();
 }
 
-function refreshRenderedQuickEditPanels() {
+function refreshRenderedQuickEditPanels(scope) {
   document.querySelectorAll(".saved-record-item[data-record-id]").forEach((item) => {
+    if ((item.dataset.listKind || "recent") !== scope) return;
     const record = records.find((entry) => entry.id === item.dataset.recordId);
     const oldPanel = item.querySelector(".saved-record-quick-edit");
-    if (record && oldPanel) oldPanel.replaceWith(createQuickEditPanel(record));
+    if (record && oldPanel) oldPanel.replaceWith(createQuickEditPanel(record, scope));
   });
 }
 
-function commitQuickEditStatus(recordId, number, nextStatus) {
+function commitQuickEditStatus(recordId, number, nextStatus, listKind = "recent") {
   const target = records.find((record) => record.id === recordId);
   if (!target || number < 1 || number > target.classSize) return;
   if (target.status[number] === nextStatus) return;
@@ -1145,9 +1202,10 @@ function commitQuickEditStatus(recordId, number, nextStatus) {
 
   if (!persistRecords(nextRecords)) return;
   records = nextRecords;
-  const visibleKey = `${recordId}:${number}`;
-  if (nextStatus === "○") quickEditYellowVisible.add(visibleKey);
-  else quickEditYellowVisible.delete(visibleKey);
+  recordCardHeightCache.clear();
+  const visibleKey = getQuickEditRecordNumberKey(recordId, number);
+  // 同じ記録が複数の一覧に表示されていても、変更した番号は全一覧で画面移動まで残します。
+  quickEditTemporaryVisible.add(visibleKey);
   updateRenderedRecordCard(recordId);
 }
 
@@ -1163,8 +1221,9 @@ function updateRenderedRecordCard(recordId) {
     const meta = item.querySelector(".saved-record-meta");
     if (meta) meta.textContent = `○ ${counts["○"]}　△ ${counts["△"]}　× ${counts["×"]}`;
     const oldPanel = item.querySelector(".saved-record-quick-edit");
-    if (oldPanel) oldPanel.replaceWith(createQuickEditPanel(record));
+    if (oldPanel) oldPanel.replaceWith(createQuickEditPanel(record, item.dataset.listKind || "recent"));
   });
+  requestAnimationFrame(fitRecentRecordListToAvailableHeight);
 }
 
 function applyQuickEditNumberButtonStatus(button, status, number) {
@@ -1176,73 +1235,89 @@ function applyQuickEditNumberButtonStatus(button, status, number) {
   button.title = `${number}番：シングルクリックで黄色⇔灰色、ダブルクリックで緑⇔灰色`;
 }
 
-function handleQuickEditNumberClick(event, recordId, number) {
-  const key = `${recordId}:${number}`;
+function handleQuickEditNumberClick(event, recordId, number, listKind = "recent") {
+  // 同じ記録・出席番号なら、どの一覧から操作してもクリック判定とプレビューを共有します。
+  const key = getQuickEditRecordNumberKey(recordId, number);
   const clickCount = event.detail;
   const record = records.find((item) => item.id === recordId);
   if (!record) return;
 
-  // ダブルクリックなら、最初のクリック前の状態を基準に緑色⇔灰色を確定します。
-  if (clickCount >= 2) {
+  // 同じ番号を最近の記録とピン留めの両方から続けて押した場合も、1回のダブル操作として扱います。
+  if (clickCount >= 2 || quickEditClickTimers.has(key)) {
     window.clearTimeout(quickEditClickTimers.get(key));
     quickEditClickTimers.delete(key);
-    const startingStatus = quickEditClickStarts.get(key) || record.status[number] || "×";
+    const startingStatus = quickEditClickStarts.get(key)
+      || quickEditClickPreviewStatuses.get(key)
+      || record.status[number]
+      || "×";
     quickEditClickStarts.delete(key);
+    quickEditClickListKinds.delete(key);
     quickEditClickPreviewStatuses.delete(key);
     const nextStatus = startingStatus === "△" ? "×" : (startingStatus === "○" ? "×" : "△");
     applyQuickEditNumberButtonStatus(event.currentTarget, nextStatus, number);
-    commitQuickEditStatus(recordId, number, nextStatus);
+    updateRenderedQuickEditButtons(recordId, number, nextStatus);
+    commitQuickEditStatus(recordId, number, nextStatus, listKind);
     return;
   }
 
-  window.clearTimeout(quickEditClickTimers.get(key));
   const startingStatus = quickEditClickStarts.has(key)
     ? quickEditClickStarts.get(key)
     : (record.status[number] || "×");
   quickEditClickStarts.set(key, startingStatus);
+  quickEditClickListKinds.set(key, listKind);
 
-  // 見た目はクリック直後に切り替えます。保存確定だけをダブルクリック判定後に行います。
+  // 見た目はクリック直後にすべての一覧へ反映し、保存確定だけをダブルクリック判定後に行います。
   const previewStatus = startingStatus === "○" ? "×" : "○";
   quickEditClickPreviewStatuses.set(key, previewStatus);
-  applyQuickEditNumberButtonStatus(event.currentTarget, previewStatus, number);
+  updateRenderedQuickEditButtons(recordId, number, previewStatus);
 
   const timer = window.setTimeout(() => {
     quickEditClickTimers.delete(key);
     quickEditClickStarts.delete(key);
+    quickEditClickListKinds.delete(key);
     quickEditClickPreviewStatuses.delete(key);
-    // シングルクリックは黄色⇔灰色。黄色にした番号も画面を移動するまでは一覧に残します。
-    commitQuickEditStatus(recordId, number, previewStatus);
+    // 一時表示は同じ記録のすべての一覧で共有します。
+    commitQuickEditStatus(recordId, number, previewStatus, listKind);
   }, 450);
   quickEditClickTimers.set(key, timer);
 }
 
-function createQuickEditPanel(record) {
+function updateRenderedQuickEditButtons(recordId, number, status) {
+  document.querySelectorAll(".quick-edit-number[data-record-id][data-student-number]").forEach((button) => {
+    if (button.dataset.recordId !== String(recordId)) return;
+    if (Number(button.dataset.studentNumber) !== Number(number)) return;
+    applyQuickEditNumberButtonStatus(button, status, number);
+  });
+}
+
+function createQuickEditPanel(record, listKind = "recent") {
   const panel = document.createElement("div");
   panel.className = "saved-record-quick-edit";
 
   const pendingNumbers = [];
   for (let number = 1; number <= record.classSize; number += 1) {
-    const key = `${record.id}:${number}`;
-    const status = quickEditClickPreviewStatuses.get(key) || record.status[number] || "×";
-    const justChangedToYellow = status === "○" && (quickEditYellowVisible.has(key) || quickEditClickPreviewStatuses.has(key));
-    if (status === "×" || (quickEditMode === "both" && status === "△") || justChangedToYellow) {
+    const sharedKey = getQuickEditRecordNumberKey(record.id, number);
+    const status = quickEditClickPreviewStatuses.get(sharedKey) || record.status[number] || "×";
+    const temporarilyVisible = quickEditTemporaryVisible.has(sharedKey) || quickEditClickPreviewStatuses.has(sharedKey);
+    const displayMode = getQuickEditMode(listKind);
+    if (status === "×" || (displayMode === "both" && status === "△") || temporarilyVisible) {
       pendingNumbers.push({ number, status });
     }
   }
 
-  const heading = document.createElement("div");
+  const row = document.createElement("div");
+  row.className = "quick-edit-number-row";
+  const heading = document.createElement("span");
   heading.className = "quick-edit-caption";
-  const hasTemporaryYellow = pendingNumbers.some(({ status }) => status === "○");
-  heading.textContent = quickEditMode === "gray"
-    ? (hasTemporaryYellow ? "未提出・今回黄色に変更した番号" : "未提出")
-    : (hasTemporaryYellow ? "未提出・期限後提出・今回黄色に変更した番号" : "未提出・期限後提出");
-  panel.appendChild(heading);
+  heading.textContent = "未";
+  row.appendChild(heading);
 
   if (!pendingNumbers.length) {
     const empty = document.createElement("span");
     empty.className = "quick-edit-empty";
-    empty.textContent = quickEditMode === "gray" ? "未提出の児童はいません。" : "未提出・期限後の児童はいません。";
-    panel.appendChild(empty);
+    empty.textContent = "なし";
+    row.appendChild(empty);
+    panel.appendChild(row);
     return panel;
   }
 
@@ -1253,23 +1328,128 @@ function createQuickEditPanel(record) {
     button.type = "button";
     button.className = `number-button quick-edit-number ${statusClass(status)}`;
     button.textContent = String(number);
+    button.dataset.recordId = String(record.id);
+    button.dataset.studentNumber = String(number);
     applyQuickEditNumberButtonStatus(button, status, number);
-    button.addEventListener("click", (event) => handleQuickEditNumberClick(event, record.id, number));
+    button.addEventListener("click", (event) => handleQuickEditNumberClick(event, record.id, number, listKind));
     numbers.appendChild(button);
   });
-  panel.appendChild(numbers);
-
-  const hint = document.createElement("span");
-  hint.className = "quick-edit-hint";
-  hint.textContent = "シングルクリック：黄色⇔灰色　／　ダブルクリック：緑⇔灰色";
-  panel.appendChild(hint);
+  row.appendChild(numbers);
+  panel.appendChild(row);
   return panel;
 }
 
-function renderRecentRecords(items, emptyMessage, listKind = "recent") {
-  const container = listKind === "pinned"
+function fitRecentRecordListToAvailableHeight() {
+  if (!recentList || homeScreen.classList.contains("hidden")) return;
+  const items = Array.from(recentList.querySelectorAll(":scope > .saved-record-item"));
+  // 最近の記録は最大10件をDOMに残し、枠からはみ出す分はリスト内スクロールで確認します。
+  // 件数を画面高さに合わせて隠す処理は行いません。
+  items.forEach((item) => { item.hidden = false; });
+
+  const prefix = selectedCalendarDate ? "この日の記録" : "最近の記録";
+  const limitText = selectedCalendarDate ? "すべて表示" : "最大10件";
+  recentSubtitle.textContent = `${prefix}：${items.length}件（${limitText}）｜シングル：黄⇔灰／ダブル：緑⇔灰`;
+}
+
+function hideTagsThatDoNotFit(container) {
+  if (!container) return;
+  // リサイズ時は、前回高さ不足で隠したカードも一時的に表示して幅を測り直します。
+  if (container === recentList) {
+    container.querySelectorAll(":scope > .saved-record-item").forEach((item) => { item.hidden = false; });
+  }
+  requestAnimationFrame(() => {
+    const tags = Array.from(container.querySelectorAll(".saved-record-tags"));
+    // 画面幅が広がったときに再表示できるよう、測定前に一度表示状態へ戻します。
+    tags.forEach((tag) => tag.classList.remove("is-overflowed"));
+    tags.forEach((tag) => {
+      const doesNotFit = tag.scrollWidth > tag.clientWidth + 1;
+      tag.classList.toggle("is-overflowed", doesNotFit);
+    });
+    if (container === recentList) fitRecentRecordListToAvailableHeight();
+  });
+}
+
+function createSavedRecordElement(record, listKind = "recent") {
+  const item = document.createElement("article");
+  item.className = `saved-record-item${record.cardColor ? " has-record-card-color" : ""}`;
+  item.dataset.recordId = record.id;
+  item.dataset.listKind = listKind;
+  if (record.cardColor) item.style.setProperty("--saved-record-card-bg", record.cardColor);
+
+  const content = document.createElement("button");
+  content.type = "button";
+  content.className = "saved-record-content saved-record-open";
+  content.setAttribute("aria-label", `${record.title}を開いて編集`);
+  content.addEventListener("click", () => openSavedRecord(record.id, listKind === "all" ? "records" : "home"));
+
+  const summaryLine = document.createElement("span");
+  summaryLine.className = "saved-record-summary-line";
+  const title = document.createElement("span");
+  title.className = "saved-record-title";
+  const dateLabel = document.createElement("span");
+  dateLabel.className = "saved-record-date-label";
+  const [, recordMonth, recordDay] = record.date.split("-").map(Number);
+  dateLabel.textContent = listKind === "all"
+    ? formatDateTitlePrefix(record.date)
+    : `【${recordMonth}/${recordDay}】`;
+  const titleName = document.createElement("span");
+  titleName.className = "saved-record-name";
+  titleName.textContent = record.title;
+  title.append(dateLabel, titleName);
+
+  const counts = { "○": 0, "△": 0, "×": 0 };
+  for (let number = 1; number <= record.classSize; number += 1) {
+    counts[record.status[number]] = (counts[record.status[number]] || 0) + 1;
+  }
+  const meta = document.createElement("span");
+  meta.className = "saved-record-meta";
+  meta.textContent = `○${counts["○"]} △${counts["△"]} ×${counts["×"]}`;
+  summaryLine.append(title, meta);
+  if (record.tags.length) {
+    const tags = document.createElement("span");
+    tags.className = "saved-record-tags";
+    tags.textContent = `#${record.tags.join("・")}`;
+    tags.title = `タグ：${record.tags.join("・")}`;
+    summaryLine.appendChild(tags);
+  }
+  content.appendChild(summaryLine);
+
+  const actions = document.createElement("div");
+  actions.className = "saved-record-actions";
+  const pin = document.createElement("button");
+  pin.type = "button";
+  pin.className = `saved-record-pin${record.pinnedAt ? " is-pinned" : ""}`;
+  pin.textContent = record.pinnedAt ? "📌" : "ピン";
+  pin.title = record.pinnedAt ? "ピン留めを解除" : "ピン留めする";
+  pin.setAttribute("aria-label", `${record.title}を${record.pinnedAt ? "ピン留め解除" : "ピン留め"}`);
+  pin.setAttribute("aria-pressed", String(Boolean(record.pinnedAt)));
+  pin.addEventListener("click", () => togglePinRecord(record.id));
+
+  if (listKind === "all") {
+    const duplicate = document.createElement("button");
+    duplicate.type = "button";
+    duplicate.className = "saved-record-duplicate";
+    duplicate.textContent = "複製";
+    duplicate.setAttribute("aria-label", `${record.title}を複製`);
+    duplicate.addEventListener("click", () => duplicateRecordById(record.id));
+    actions.appendChild(duplicate);
+  }
+
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.className = "saved-record-delete";
+  remove.textContent = "削除";
+  remove.setAttribute("aria-label", `${record.title}を削除`);
+  remove.addEventListener("click", () => deleteRecordById(record.id));
+  actions.append(pin, remove);
+  item.append(content, actions, createQuickEditPanel(record, listKind));
+  return item;
+}
+
+function renderRecentRecords(items, emptyMessage, listKind = "recent", targetContainer = null, measureOnly = false) {
+  const container = targetContainer || (listKind === "pinned"
     ? document.getElementById("pinnedList")
-    : (listKind === "all" ? allRecordsList : recentList);
+    : (listKind === "all" ? allRecordsList : recentList));
   container.replaceChildren();
   if (!items.length) {
     const empty = document.createElement("div");
@@ -1287,75 +1467,14 @@ function renderRecentRecords(items, emptyMessage, listKind = "recent") {
         : "記録を作成すると、ここに表示されます。");
     empty.append(icon, heading, detail);
     container.appendChild(empty);
+    if (!measureOnly && listKind === "recent") requestAnimationFrame(fitRecentRecordListToAvailableHeight);
     return;
   }
 
-  for (const record of items) {
-    const item = document.createElement("article");
-    item.className = `saved-record-item${record.cardColor ? " has-record-card-color" : ""}`;
-    item.dataset.recordId = record.id;
-    if (record.cardColor) item.style.setProperty("--saved-record-card-bg", record.cardColor);
-
-    const content = document.createElement("button");
-    content.type = "button";
-    content.className = "saved-record-content saved-record-open";
-    content.setAttribute("aria-label", `${record.title}を開いて編集`);
-    content.addEventListener("click", () => openSavedRecord(record.id, listKind === "all" ? "records" : "home"));
-
-    const title = document.createElement("span");
-    title.className = "saved-record-title";
-    const dateLabel = document.createElement("span");
-    dateLabel.className = "saved-record-date-label";
-    dateLabel.textContent = formatDateTitlePrefix(record.date);
-    const titleName = document.createElement("span");
-    titleName.className = "saved-record-name";
-    titleName.textContent = record.title;
-    title.append(dateLabel, titleName);
-    const counts = { "○": 0, "△": 0, "×": 0 };
-    for (let number = 1; number <= record.classSize; number += 1) {
-      counts[record.status[number]] = (counts[record.status[number]] || 0) + 1;
-    }
-    const meta = document.createElement("span");
-    meta.className = "saved-record-meta";
-    meta.textContent = `○ ${counts["○"]}　△ ${counts["△"]}　× ${counts["×"]}`;
-    content.append(title, meta);
-    if (record.tags.length) {
-      const tags = document.createElement("span");
-      tags.className = "saved-record-tags";
-      tags.textContent = `タグ：${record.tags.join("・")}`;
-      content.appendChild(tags);
-    }
-
-    const actions = document.createElement("div");
-    actions.className = "saved-record-actions";
-    const pin = document.createElement("button");
-    pin.type = "button";
-    pin.className = `saved-record-pin${record.pinnedAt ? " is-pinned" : ""}`;
-    pin.textContent = record.pinnedAt ? "📌" : "ピン";
-    pin.title = record.pinnedAt ? "ピン留めを解除" : "ピン留めする";
-    pin.setAttribute("aria-label", `${record.title}を${record.pinnedAt ? "ピン留め解除" : "ピン留め"}`);
-    pin.setAttribute("aria-pressed", String(Boolean(record.pinnedAt)));
-    pin.addEventListener("click", () => togglePinRecord(record.id));
-
-    if (listKind === "all") {
-      const duplicate = document.createElement("button");
-      duplicate.type = "button";
-      duplicate.className = "saved-record-duplicate";
-      duplicate.textContent = "複製";
-      duplicate.setAttribute("aria-label", `${record.title}を複製`);
-      duplicate.addEventListener("click", () => duplicateRecordById(record.id));
-      actions.appendChild(duplicate);
-    }
-
-    const remove = document.createElement("button");
-    remove.type = "button";
-    remove.className = "saved-record-delete";
-    remove.textContent = "削除";
-    remove.setAttribute("aria-label", `${record.title}を削除`);
-    remove.addEventListener("click", () => deleteRecordById(record.id));
-    actions.append(pin, remove);
-    item.append(content, actions, createQuickEditPanel(record));
-    container.appendChild(item);
+  for (const record of items) container.appendChild(createSavedRecordElement(record, listKind));
+  if (!measureOnly) {
+    hideTagsThatDoNotFit(container);
+    if (listKind === "recent") requestAnimationFrame(fitRecentRecordListToAvailableHeight);
   }
 }
 
@@ -1368,6 +1487,7 @@ function openRecordsScreen() {
     recordSearchStatus.value = "any";
     recordSearchStatus.disabled = true;
     recordSortSelect.value = "newest";
+    recordsCurrentPage = 1;
     tagSearchMode = "or";
     updateTagSearchModeUi();
     showScreen("records");
@@ -1399,7 +1519,7 @@ function renderRecordTagSearchChoices() {
       if (selectedSearchTags.has(tag)) selectedSearchTags.delete(tag);
       else selectedSearchTags.add(tag);
       renderRecordTagSearchChoices();
-      renderAllRecords();
+      renderAllRecords(true);
     });
     recordTagSearchChoices.appendChild(button);
   }
@@ -1465,14 +1585,222 @@ function updateTagSearchModeUi() {
 function setTagSearchMode(mode) {
   tagSearchMode = mode === "and" ? "and" : "or";
   updateTagSearchModeUi();
-  renderAllRecords();
+  renderAllRecords(true);
 }
 
-function renderAllRecords() {
+function buildRecordPageRanges(heights, availableHeight, rowGap = 7) {
+  if (!Array.isArray(heights) || heights.length === 0) return [];
+  // ピクセル丸めで白い枠から1pxはみ出すことを避けるため、2pxの安全余白を確保します。
+  const capacity = Math.max(1, (Number(availableHeight) || 1) - 2);
+  const gap = Math.max(0, Number(rowGap) || 0);
+  const ranges = [];
+  let pageStart = 0;
+  let usedHeight = 0;
+
+  heights.forEach((rawHeight, index) => {
+    const cardHeight = Math.max(1, Number(rawHeight) || 1);
+    const extraGap = index > pageStart ? gap : 0;
+    if (index > pageStart && usedHeight + extraGap + cardHeight > capacity) {
+      ranges.push({ start: pageStart, end: index });
+      pageStart = index;
+      usedHeight = cardHeight;
+    } else {
+      usedHeight += extraGap + cardHeight;
+    }
+  });
+  ranges.push({ start: pageStart, end: heights.length });
+  return ranges;
+}
+
+function measureFilteredRecordPageRanges(filtered) {
+  if (!filtered.length) return [];
+
+  const listRect = allRecordsList.getBoundingClientRect();
+  const width = allRecordsList.clientWidth || recordsScreen.clientWidth || listRect.width || 760;
+  const availableHeight = allRecordsList.clientHeight || Math.floor(window.innerHeight * 0.45) || 320;
+  recordMeasurementAvailableHeight = availableHeight;
+  const computedListStyle = window.getComputedStyle(allRecordsList);
+  const rowGap = Number.parseFloat(computedListStyle.rowGap || computedListStyle.gap) || 7;
+
+  if (Math.abs(width - recordMeasurementWidth) > 1) {
+    recordCardHeightCache.clear();
+    recordMeasurementWidth = width;
+  }
+
+  const measurementContainer = document.createElement("div");
+  measurementContainer.className = "all-records-list records-measurement-list";
+  Object.assign(measurementContainer.style, {
+    position: "fixed",
+    left: "-12000px",
+    top: "0",
+    width: `${width}px`,
+    height: "auto",
+    maxHeight: "none",
+    minHeight: "0",
+    flex: "none",
+    overflow: "visible",
+    display: "flex",
+    flexDirection: "column",
+    gap: `${rowGap}px`,
+    visibility: "hidden",
+    pointerEvents: "none",
+    zIndex: "-1"
+  });
+  document.body.appendChild(measurementContainer);
+
+  const heights = [];
+  try {
+    for (const record of filtered) {
+      // updatedAtはクイック編集のたびに変わるため、提出状況や表示モードが変わったカードは再計測します。
+      const temporarySignature = [...quickEditTemporaryVisible].filter((key) => key.startsWith(`${record.id}|`)).sort().join(",");
+      const previewSignature = [...quickEditClickPreviewStatuses.keys()].filter((key) => key.startsWith(`${record.id}|`)).sort().join(",");
+      const cacheKey = `${record.id}|${record.updatedAt}|${record.classSize}|${getQuickEditMode("all")}|${temporarySignature}|${previewSignature}`;
+      let height = recordCardHeightCache.get(cacheKey);
+      if (!height) {
+        renderRecentRecords([record], "", "all", measurementContainer, true);
+        const measuredItem = measurementContainer.firstElementChild;
+        height = measuredItem ? Math.ceil(measuredItem.getBoundingClientRect().height) : 1;
+        recordCardHeightCache.set(cacheKey, height);
+        if (recordCardHeightCache.size > 5000) recordCardHeightCache.clear();
+      }
+      heights.push(height);
+    }
+  } finally {
+    measurementContainer.remove();
+  }
+
+  return buildRecordPageRanges(heights, availableHeight, rowGap);
+}
+
+function renderRecordPagination(pageCount) {
+  if (!recordPagination) return;
+  recordPagination.replaceChildren();
+  if (pageCount <= 1) return;
+
+  const addPageButton = (page, label = String(page), isCurrent = false) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = `records-page-button${isCurrent ? " is-current" : ""}`;
+    button.textContent = label;
+    button.disabled = isCurrent;
+    button.setAttribute("aria-label", `${page}ページ目`);
+    if (isCurrent) button.setAttribute("aria-current", "page");
+    button.addEventListener("click", () => {
+      if (page === recordsCurrentPage) return;
+      recordsCurrentPage = page;
+      renderAllRecords();
+      allRecordsList.scrollTop = 0;
+    });
+    recordPagination.appendChild(button);
+  };
+  const addEllipsis = () => {
+    const span = document.createElement("span");
+    span.className = "records-page-ellipsis";
+    span.textContent = "…";
+    span.setAttribute("aria-hidden", "true");
+    recordPagination.appendChild(span);
+  };
+
+  const previous = document.createElement("button");
+  previous.type = "button";
+  previous.className = "records-page-button records-page-arrow";
+  previous.textContent = "‹";
+  previous.disabled = recordsCurrentPage <= 1;
+  previous.setAttribute("aria-label", "前のページ");
+  previous.addEventListener("click", () => {
+    if (recordsCurrentPage <= 1) return;
+    recordsCurrentPage -= 1;
+    renderAllRecords();
+    allRecordsList.scrollTop = 0;
+  });
+  recordPagination.appendChild(previous);
+
+  // ページ数が少ない間は全番号を表示。多い場合は先頭・末尾と現在ページ付近を表示します。
+  if (pageCount <= 7) {
+    for (let page = 1; page <= pageCount; page += 1) {
+      addPageButton(page, String(page), page === recordsCurrentPage);
+    }
+  } else if (recordsCurrentPage <= 4) {
+    for (let page = 1; page <= 5; page += 1) {
+      addPageButton(page, String(page), page === recordsCurrentPage);
+    }
+    addEllipsis();
+    addPageButton(pageCount);
+  } else if (recordsCurrentPage >= pageCount - 3) {
+    addPageButton(1);
+    addEllipsis();
+    for (let page = pageCount - 4; page <= pageCount; page += 1) {
+      addPageButton(page, String(page), page === recordsCurrentPage);
+    }
+  } else {
+    addPageButton(1);
+    addEllipsis();
+    for (let page = recordsCurrentPage - 1; page <= recordsCurrentPage + 1; page += 1) {
+      addPageButton(page, String(page), page === recordsCurrentPage);
+    }
+    addEllipsis();
+    addPageButton(pageCount);
+  }
+
+  const next = document.createElement("button");
+  next.type = "button";
+  next.className = "records-page-button records-page-arrow";
+  next.textContent = "›";
+  next.disabled = recordsCurrentPage >= pageCount;
+  next.setAttribute("aria-label", "次のページ");
+  next.addEventListener("click", () => {
+    if (recordsCurrentPage >= pageCount) return;
+    recordsCurrentPage += 1;
+    renderAllRecords();
+    allRecordsList.scrollTop = 0;
+  });
+  recordPagination.appendChild(next);
+}
+
+function renderAllRecords(resetPage = false) {
   if (!allRecordsList) return;
-  const filtered = getFilteredRecords();
+  const freshlyFiltered = getFilteredRecords();
+  const previousPage = recordsCurrentPage;
+  if (resetPage) recordsCurrentPage = 1;
+
+  // 一覧内でクイック編集やページ移動をしても並び順は維持し、検索画面へ戻ったときにだけ最新順へ更新します。
+  const filteredById = new Map(freshlyFiltered.map((record) => [record.id, record]));
+  if (resetPage || !Array.isArray(recordsSearchDisplayOrderIds)) {
+    recordsSearchDisplayOrderIds = freshlyFiltered.map((record) => record.id);
+  } else {
+    const nextOrder = recordsSearchDisplayOrderIds.filter((id) => filteredById.has(id));
+    const included = new Set(nextOrder);
+    freshlyFiltered.forEach((record) => {
+      if (!included.has(record.id)) nextOrder.push(record.id);
+    });
+    recordsSearchDisplayOrderIds = nextOrder;
+  }
+  const filtered = recordsSearchDisplayOrderIds.map((id) => filteredById.get(id)).filter(Boolean);
+
+  // 実際のカード高を1件ずつ測り、白い一覧枠に収まる区切りを作ります。
+  recordsPageRanges = measureFilteredRecordPageRanges(filtered);
+  let pageCount = Math.max(1, recordsPageRanges.length);
+  recordsCurrentPage = Math.min(Math.max(1, recordsCurrentPage), pageCount);
+  renderRecordPagination(pageCount);
+
+  // ページ番号が見出しに加わることで白枠内の高さが変わる画面幅では、実際の高さでもう一度調整します。
+  for (let pass = 0; pass < 2; pass += 1) {
+    const actualHeight = allRecordsList.clientHeight;
+    if (!actualHeight || Math.abs(actualHeight - recordMeasurementAvailableHeight) <= 1) break;
+    recordsPageRanges = measureFilteredRecordPageRanges(filtered);
+    pageCount = Math.max(1, recordsPageRanges.length);
+    recordsCurrentPage = Math.min(Math.max(1, recordsCurrentPage), pageCount);
+    renderRecordPagination(pageCount);
+  }
+
+  if (resetPage || recordsCurrentPage !== previousPage) allRecordsList.scrollTop = 0;
   allRecordsTotal.textContent = `${records.length}件`;
   recordSearchResultCount.textContent = `${filtered.length}件`;
+
+  const pageRange = recordsPageRanges[recordsCurrentPage - 1] || { start: 0, end: 0 };
+  const startIndex = pageRange.start;
+  const endIndex = pageRange.end;
+  const pageRecords = filtered.slice(startIndex, endIndex);
   const numberText = recordSearchNumber.value.trim();
   const activeFilters = [
     recordSearchTitle.value.trim() ? "タイトル" : "",
@@ -1487,7 +1815,10 @@ function renderAllRecords() {
     : (activeFilters.length
       ? `${activeFilters.join("・")}で絞り込み中。タイトルを押すと編集できます。`
       : "タイトル・日付・出席番号・タグで検索できます。タイトルを押すと編集できます。");
-  renderRecentRecords(filtered, records.length ? "条件に一致する記録はありません" : "保存した記録はまだありません", "all");
+  if (!invalidNumber && filtered.length) {
+    recordSearchSummary.textContent += `　${startIndex + 1}〜${endIndex}件目／全${filtered.length}件（枠に合わせて表示）`;
+  }
+  renderRecentRecords(pageRecords, records.length ? "条件に一致する記録はありません" : "保存した記録はまだありません", "all");
 }
 
 function clearRecordSearch() {
@@ -1501,7 +1832,7 @@ function clearRecordSearch() {
   tagSearchMode = "or";
   updateTagSearchModeUi();
   renderRecordTagSearchChoices();
-  renderAllRecords();
+  renderAllRecords(true);
 }
 
 function duplicateRecordById(id) {
@@ -1522,6 +1853,7 @@ function duplicateRecordById(id) {
   statuses = Array(classSize + 1).fill("×");
   clickStartStatuses.clear();
   selectedTags = source.tags.filter((tag) => tagNames.includes(tag));
+  setCheckEditorDetailsExpanded(true);
   recordTitleInput.value = source.title;
   renderRecordCardColorSelect(source.cardColor || "");
   setRecordDate(getTodayDateKey());
@@ -1581,6 +1913,7 @@ function openSavedRecord(id, returnTo = "home") {
     statuses[number] = record.status[number] || "×";
   }
   selectedTags = [...record.tags];
+  setCheckEditorDetailsExpanded(false);
   recordTitleInput.value = record.title;
   renderRecordCardColorSelect(record.cardColor || "");
   setRecordDate(record.date);
@@ -2232,7 +2565,9 @@ function flushPendingQuickEditClicks() {
     window.clearTimeout(timer);
     quickEditClickTimers.delete(key);
     const startingStatus = quickEditClickStarts.get(key) || "×";
+    const listKind = quickEditClickListKinds.get(key) || "recent";
     quickEditClickStarts.delete(key);
+    quickEditClickListKinds.delete(key);
     quickEditClickPreviewStatuses.delete(key);
     const separatorIndex = key.lastIndexOf(":");
     if (separatorIndex < 0) continue;
@@ -2240,7 +2575,7 @@ function flushPendingQuickEditClicks() {
     const number = Number(key.slice(separatorIndex + 1));
     if (!recordId || !Number.isInteger(number)) continue;
     // 画面移動直前の未確定シングルクリックも、クリックとして保存してから移動します。
-    commitQuickEditStatus(recordId, number, startingStatus === "○" ? "×" : "○");
+    commitQuickEditStatus(recordId, number, startingStatus === "○" ? "×" : "○", listKind);
   }
 }
 
@@ -2256,7 +2591,8 @@ function showScreen(screenName) {
   if (activeScreen && activeScreen !== screenName) {
     flushPendingQuickEditClicks();
     // 黄色の一時表示は、別画面へ移動した時点で解除します。
-    quickEditYellowVisible.clear();
+    quickEditTemporaryVisible.clear();
+    recordCardHeightCache.clear();
   }
 
   homeScreen.classList.toggle("hidden", screenName !== "home");
@@ -2275,6 +2611,7 @@ function showScreen(screenName) {
     renderCalendar();
   }
   if (screenName === "records") {
+    recordsSearchDisplayOrderIds = null;
     renderRecordTagSearchChoices();
     renderAllRecords();
   }
@@ -2805,6 +3142,7 @@ function openNewCheck() {
   statuses = Array(classSize + 1).fill("×");
   clickStartStatuses.clear();
   selectedTags = [];
+  setCheckEditorDetailsExpanded(true);
   recordTitleInput.value = "";
   renderRecordCardColorSelect("");
   setRecordDate(getTodayDateKey());
@@ -2899,6 +3237,16 @@ function goBackFromSettings() {
   showScreen(settingsReturnScreen);
 }
 
+function setCheckEditorDetailsExpanded(expanded) {
+  const isExpanded = Boolean(expanded);
+  checkEditorDetails.classList.toggle("hidden", !isExpanded);
+  toggleCheckEditorDetailsButton.setAttribute("aria-expanded", String(isExpanded));
+  const label = `定型タイトルとタグを${isExpanded ? "隠す" : "表示"}`;
+  toggleCheckEditorDetailsButton.setAttribute("aria-label", label);
+  toggleCheckEditorDetailsButton.title = label;
+  checkEditorDetailsToggleIcon.textContent = isExpanded ? "⌃" : "⌄";
+}
+
 function renderTitleTemplateButtons() {
   titleTemplateButtons.replaceChildren();
   for (const template of titleTemplates) {
@@ -2968,7 +3316,13 @@ function renderRecordTagChoices() {
 }
 
 function updateSelectedTagCount() {
-  selectedTagCount.textContent = `${selectedTags.length}件選択中`;
+  if (selectedTagCount) selectedTagCount.textContent = `${selectedTags.length}件選択中`;
+  if (currentRecordTags) {
+    const validTags = selectedTags.filter((tag) => tagNames.includes(tag));
+    currentRecordTags.textContent = validTags.length ? `＃${validTags.join("・")}` : "";
+    currentRecordTags.title = validTags.length ? `タグ：${validTags.join("・")}` : "";
+    currentRecordTags.classList.toggle("is-empty", validTags.length === 0);
+  }
 }
 
 function persistManagerChanges() {
@@ -3039,10 +3393,11 @@ function renderTemplateManagerList(container, items) {
     edit.className = "manager-action-button";
     edit.textContent = "名前変更";
     edit.addEventListener("click", () => {
-      const nextName = window.prompt("新しい定型タイトルを入力してください。", template.title);
+      const nextName = window.prompt("新しい定型タイトルを入力してください（15文字以内）。", template.title);
       if (nextName === null) return;
       const trimmed = nextName.trim();
       if (!trimmed) { showToast("タイトルを入力してください。"); return; }
+      if ([...trimmed].length > 15) { showToast("定型タイトルは15文字以内にしてください。"); return; }
       if (items.some((value, i) => i !== index && value.title === trimmed)) {
         showToast("同じタイトルがすでにあります。");
         return;
@@ -3306,13 +3661,11 @@ function openRecordDatePicker() {
   renderRecordDatePicker();
   recordDatePicker.classList.remove("hidden");
   recordDateInput.setAttribute("aria-expanded", "true");
-  openRecordDatePickerButton.setAttribute("aria-expanded", "true");
 }
 
 function closeRecordDatePicker() {
   recordDatePicker.classList.add("hidden");
   recordDateInput.setAttribute("aria-expanded", "false");
-  openRecordDatePickerButton.setAttribute("aria-expanded", "false");
 }
 
 function renderRecordDatePicker() {
@@ -3468,10 +3821,6 @@ recordDateInput.addEventListener("click", () => {
   if (recordDatePicker.classList.contains("hidden")) openRecordDatePicker();
   else closeRecordDatePicker();
 });
-openRecordDatePickerButton.addEventListener("click", () => {
-  if (recordDatePicker.classList.contains("hidden")) openRecordDatePicker();
-  else closeRecordDatePicker();
-});
 document.getElementById("recordDatePreviousMonth").addEventListener("click", () => moveRecordDatePickerMonth(-1));
 document.getElementById("recordDateNextMonth").addEventListener("click", () => moveRecordDatePickerMonth(1));
 document.getElementById("recordDateTodayButton").addEventListener("click", jumpRecordDatePickerToToday);
@@ -3481,7 +3830,7 @@ document.addEventListener("pointerdown", (event) => {
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && !recordDatePicker.classList.contains("hidden")) {
     closeRecordDatePicker();
-    openRecordDatePickerButton.focus();
+    recordDateInput.focus();
   }
 });
 
@@ -3517,14 +3866,23 @@ applyJsonRestoreButton.addEventListener("click", applyFullJsonRestore);
 document.getElementById("backToHomeFromRecords").addEventListener("click", () => showScreen("home"));
 document.getElementById("backToHomeFromCheck").addEventListener("click", () => leaveCheckScreen("home"));
 backToSearchFromCheck.addEventListener("click", () => leaveCheckScreen("records"));
-recordSearchTitle.addEventListener("input", renderAllRecords);
-recordSearchDate.addEventListener("change", renderAllRecords);
+recordSearchTitle.addEventListener("input", () => renderAllRecords(true));
+recordSearchDate.addEventListener("change", () => renderAllRecords(true));
 recordSearchNumber.addEventListener("input", () => {
   updateStudentStatusFilterEnabled();
-  renderAllRecords();
+  renderAllRecords(true);
 });
-recordSearchStatus.addEventListener("change", renderAllRecords);
-recordSortSelect.addEventListener("change", renderAllRecords);
+recordSearchStatus.addEventListener("change", () => renderAllRecords(true));
+recordSortSelect.addEventListener("change", () => renderAllRecords(true));
+let recordListResizeFrame = 0;
+window.addEventListener("resize", () => {
+  if (recordsScreen.classList.contains("hidden")) return;
+  if (recordListResizeFrame) cancelAnimationFrame(recordListResizeFrame);
+  recordListResizeFrame = requestAnimationFrame(() => {
+    recordListResizeFrame = 0;
+    renderAllRecords();
+  });
+});
 tagMatchOrButton.addEventListener("click", () => setTagSearchMode("or"));
 tagMatchAndButton.addEventListener("click", () => setTagSearchMode("and"));
 document.getElementById("clearRecordSearchButton").addEventListener("click", clearRecordSearch);
@@ -3580,6 +3938,7 @@ soundVolumeInput.addEventListener("input", () => {
 document.getElementById("addTemplateButton").addEventListener("click", () => {
   const value = templateAddInput.value.trim();
   if (!value) { showToast("追加するタイトルを入力してください。"); templateAddInput.focus(); return; }
+  if ([...value].length > 15) { showToast("定型タイトルは15文字以内にしてください。"); templateAddInput.focus(); return; }
   if (draftTitleTemplates.some((item) => item.title === value)) { showToast("同じタイトルがすでにあります。"); templateAddInput.focus(); return; }
   if (draftTitleTemplates.length >= 30) { showToast("定型タイトルは30件まで登録できます。"); return; }
   draftTitleTemplates.push({ title: value, tags: [], cardColor: "" });
@@ -3590,11 +3949,12 @@ document.getElementById("addCardColorButton").addEventListener("click", () => {
   const name = cardColorNameInput.value.trim();
   const value = normalizeCardColor(cardColorValueInput.value);
   if (!name) { showToast("色の名前を入力してください。"); cardColorNameInput.focus(); return; }
+  if ([...name].length > 10) { showToast("背景色の名前は10文字以内にしてください。"); cardColorNameInput.focus(); return; }
   if (!value) { showToast("色を選択してください。"); return; }
   if (draftCardColors.length >= MAX_CARD_COLORS) { showToast(`背景色は${MAX_CARD_COLORS}色まで登録できます。`); return; }
   if (draftCardColors.some((item) => item.value === value)) { showToast("同じ色がすでに登録されています。"); return; }
   if (draftCardColors.some((item) => item.name === name)) { showToast("同じ色の名前がすでに登録されています。"); return; }
-  draftCardColors.push({ name: name.slice(0, 16), value });
+  draftCardColors.push({ name: [...name].slice(0, 10).join(""), value });
   cardColorNameInput.value = "";
   persistManagerChanges();
   showToast(`背景色「${name}」を追加しました。`);
@@ -3687,17 +4047,29 @@ window.addEventListener("beforeunload", () => {
 document.addEventListener("click", (event) => {
   const modeButton = event.target.closest("[data-quick-edit-mode]");
   if (!modeButton) return;
-  setQuickEditMode(modeButton.dataset.quickEditMode);
+  const scope = getQuickEditScopeFromButton(modeButton);
+  setQuickEditMode(modeButton.dataset.quickEditMode, scope);
+});
+
+toggleCheckEditorDetailsButton.addEventListener("click", () => {
+  const willOpen = checkEditorDetails.classList.contains("hidden");
+  setCheckEditorDetailsExpanded(willOpen);
 });
 
 setVoiceUi(false);
+window.addEventListener("resize", () => {
+  hideTagsThatDoNotFit(recentList);
+  requestAnimationFrame(fitRecentRecordListToAvailableHeight);
+});
 soundEnabledInput.checked = soundEnabled;
 soundVolumeInput.value = String(soundVolume);
 updateSoundControls();
+renderQuickEditModeControls();
 applyDisplayMode();
 renderButtons();
 renderTitleTemplateButtons();
 renderRecordTagChoices();
+setCheckEditorDetailsExpanded(false);
 updateStudentStatusFilterEnabled();
 updateTagSearchModeUi();
 renderStatistics();
