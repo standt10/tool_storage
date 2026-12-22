@@ -557,7 +557,7 @@ dialog::backdrop { background: rgba(15, 23, 42, 0.42); backdrop-filter: blur(2px
   min-height: 0;
   flex: 1 1 auto;
   display: grid;
-  grid-template-columns: minmax(270px, 0.88fr) minmax(390px, 1.12fr);
+  grid-template-columns: minmax(380px, 1.12fr) minmax(320px, 0.88fr);
   gap: clamp(12px, 1.5vw, 20px);
 }
 .home-column {
@@ -578,10 +578,9 @@ dialog::backdrop { background: rgba(15, 23, 42, 0.42); backdrop-filter: blur(2px
   background: var(--surface);
   box-shadow: var(--shadow);
 }
-.create-card { flex: 0 0 auto; }
-.pinned-card { flex: 1 1 auto; display: flex; flex-direction: column; overflow: hidden; }
-.recent-card { flex: 0 0 45%; min-height: 330px; display: flex; flex-direction: column; overflow: hidden; }
-.calendar-card { flex: 1 1 auto; display: flex; flex-direction: column; overflow: hidden; }
+.pinned-card { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.recent-card { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.calendar-card { flex: 0 0 31%; min-height: 300px; display: flex; flex-direction: column; overflow: hidden; }
 .section-heading {
   min-width: 0;
   display: flex;
@@ -685,14 +684,17 @@ dialog::backdrop { background: rgba(15, 23, 42, 0.42); backdrop-filter: blur(2px
 .check-heading h1 { font-size: clamp(1.02rem, 2.4vh, 1.35rem); }
 .check-heading .brand-subtitle { font-size: 0.68rem; }
 .check-editor {
-  flex: 0 0 auto; min-width: 0; padding: 10px 13px;
-  display: grid; grid-template-columns: minmax(200px, 0.8fr) minmax(260px, 1.2fr);
-  gap: 14px; border: 1px solid #e5eaf1; border-radius: 13px; background: white;
+  flex: 0 0 auto; min-width: 0; padding: 8px 11px;
+  display: flex; flex-direction: column; gap: 7px;
+  border: 1px solid #e5eaf1; border-radius: 13px; background: white;
 }
-.title-entry, .tag-entry { min-width: 0; }
-.record-meta-fields { display: flex; flex-wrap: wrap; gap: 9px; align-items: end; }
-.date-entry { flex: 0 0 210px; min-width: 210px; position: relative; z-index: 5; }
-.title-field-entry { flex: 1 1 150px; min-width: 150px; }
+.record-meta-fields {
+  min-width: 0; display: grid;
+  grid-template-columns: minmax(150px, .9fr) minmax(150px, 1.25fr) minmax(135px, .85fr);
+  align-items: center; gap: 7px;
+}
+.date-entry { min-width: 0; position: relative; z-index: 5; }
+.title-field-entry { min-width: 0; }
 .field-label { display: block; margin-bottom: 6px; font-size: 0.78rem; font-weight: 750; }
 .date-control { display: flex; align-items: stretch; gap: 5px; position: relative; }
 .date-input {
@@ -751,21 +753,35 @@ dialog::backdrop { background: rgba(15, 23, 42, 0.42); backdrop-filter: blur(2px
 }
 .title-input {
   width: 100%; min-height: 37px; padding: 7px 10px;
-  border: 1px solid #cfd6e1; border-radius: 9px; background: #fff; color: var(--ink); font-size: 0.9rem;
+  border: 1px solid #cfd6e1; border-radius: 9px; background: #fff; color: var(--ink); font-size: 0.86rem;
 }
 .title-input:focus, .manager-input:focus { outline: 3px solid rgba(37,99,235,.18); border-color: #8aabe8; }
-.template-area { margin-top: 7px; display: flex; align-items: center; gap: 7px; min-width: 0; }
-.template-caption { flex: 0 0 auto; color: var(--muted); font-size: 0.67rem; }
 .template-buttons { min-width: 0; display: flex; flex-wrap: wrap; gap: 5px; }
 .template-button {
-  min-height: 34px; padding: 6px 10px; border: 1px solid #dce4ef; border-radius: 8px;
-  background: #f7f9fc; color: #475467; font-size: 0.72rem; font-weight: 650; cursor: pointer;
+  min-height: 30px; max-width: 180px; padding: 5px 9px; border: 1px solid #dce4ef; border-radius: 8px;
+  background: #f7f9fc; color: #475467; font-size: 0.7rem; font-weight: 700; cursor: pointer;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .template-button:hover { border-color: #9db5de; background: #eff4ff; }
-.tag-entry-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.tag-entry-heading .field-label { margin-bottom: 6px; }
 .tag-selection-count { color: var(--muted); font-size: 0.67rem; white-space: nowrap; }
-.tag-checkboxes { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px; }
+.tag-checkboxes { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 5px; }
+.check-collapsible-group { min-width: 0; }
+.check-section-toggle {
+  width: 100%; min-height: 29px; padding: 4px 8px;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  border: 1px solid #e3e8ef; border-radius: 8px; background: #f8fafc;
+  color: #344054; font-size: .72rem; font-weight: 800; text-align: left; cursor: pointer;
+}
+.check-section-toggle:hover { background: #f0f4f9; border-color: #cbd5e1; }
+.check-section-toggle-side { display: inline-flex; align-items: center; gap: 9px; }
+.check-section-toggle-mark { color: #526174; font-size: .85rem; font-weight: 800; }
+.check-collapsible-content { padding: 6px 2px 2px; }
+.check-collapsible-content.hidden { display: none !important; }
+.record-card-color-entry { min-width: 0; }
+.record-card-color-select {
+  width: 100%; min-width: 0; min-height: 37px; padding: 6px 9px;
+  border: 1px solid #cfd6e1; border-radius: 9px; background: #fff; color: var(--ink); font-size: .78rem;
+}
 .tag-choice {
   min-height: 33px; padding: 6px 10px; display: inline-flex; align-items: center; gap: 6px;
   border: 1px solid #dfe5ed; border-radius: 999px; background: #f8fafc;
@@ -828,18 +844,20 @@ dialog::backdrop { background: rgba(15, 23, 42, 0.42); backdrop-filter: blur(2px
   .home-screen { overflow-y: auto; }
   .home-layout { flex: 0 0 auto; display: flex; flex-direction: column; overflow: visible; }
   .home-left, .home-right { overflow: visible; }
-  .pinned-card { min-height: 150px; max-height: 210px; }
-  .pinned-list { max-height: 135px; }
   .recent-card { flex: 0 0 auto; min-height: 0; }
   .recent-list { flex: 0 0 auto; overflow: visible; }
-  .calendar-card { flex: 0 0 auto; min-height: 330px; }
-  .calendar-grid { min-height: 245px; }
+  .pinned-card { flex: 0 0 auto; min-height: 155px; max-height: none; overflow: visible; }
+  .pinned-list { flex: 0 0 auto; max-height: 250px; overflow-y: auto; }
+  .calendar-card { flex: 0 0 auto; min-height: 285px; }
+  .calendar-grid { min-height: 195px; }
   .home-footnote { padding-bottom: 5px; }
   .check-screen { overflow-y: auto; }
   .check-topbar { flex-wrap: wrap; gap: 7px; }
   .check-heading { display: none; }
   .header-actions { margin-left: auto; }
-  .check-editor { grid-template-columns: 1fr; gap: 9px; }
+  .record-meta-fields { grid-template-columns: minmax(128px, .9fr) minmax(120px, 1.1fr) minmax(120px, .9fr); gap: 6px; }
+  .date-input, .title-input, .record-card-color-select { min-height: 35px; font-size: .75rem; padding-inline: 7px; }
+  .date-picker-trigger { min-width: 32px; flex-basis: 32px; min-height: 35px; }
   .check-screen .panel { min-height: 500px; flex: 0 0 auto; }
   .check-screen .number-grid { min-height: 300px; }
   .settings-screen { overflow-y: auto; }
@@ -853,11 +871,11 @@ dialog::backdrop { background: rgba(15, 23, 42, 0.42); backdrop-filter: blur(2px
 
 @media (max-width: 420px) {
   .home-card { padding: 11px; }
-  .record-meta-fields { flex-direction: column; align-items: stretch; gap: 8px; }
-  .date-entry { flex-basis: auto; width: 100%; }
-  .date-input { width: 100%; }
-  .date-entry { min-width: 0; }
-  .title-field-entry { flex-basis: auto; width: 100%; }
+  .record-meta-fields { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; }
+  .date-entry { grid-column: 1; }
+  .title-field-entry { grid-column: 2; }
+  .record-card-color-entry { grid-column: 1 / -1; }
+  .record-card-color-select { min-height: 33px; }
   .section-heading p { font-size: 0.68rem; }
   .calendar-nav { gap: 5px; }
   .calendar-nav strong { min-width: 92px; font-size: 0.82rem; }
@@ -1016,8 +1034,21 @@ dialog::backdrop { background: rgba(15, 23, 42, 0.42); backdrop-filter: blur(2px
 .records-tag-chip { min-height: 30px; padding: 5px 11px; border: 1px solid #d8e0eb; border-radius: 999px; background: #fff; color: #475467; font-size: .72rem; font-weight: 700; cursor: pointer; }
 .records-tag-chip:hover { background: #f4f7fc; border-color: #b8c8e0; }
 .records-tag-chip.is-selected { border-color: #8ba9d8; background: #eaf2ff; color: #24518e; box-shadow: inset 0 0 0 1px rgba(36,81,142,.08); }
-.all-records-card { min-height: 0; flex: 1 1 auto; overflow: hidden; }
-.all-records-list { min-height: 0; flex: 1 1 auto; overflow-y: auto; display: flex; flex-direction: column; gap: 7px; padding-right: 3px; }
+/* 記録一覧のページ切り替え */
+.all-records-heading { align-items: flex-start; }
+.all-records-heading-main { min-width: 0; flex: 1 1 auto; }
+.records-heading-title-row { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 7px 10px; }
+.records-pagination { min-width: 0; display: inline-flex; flex: 0 1 auto; align-items: center; justify-content: flex-start; gap: 3px; }
+.records-page-button { min-width: 27px; height: 27px; padding: 0 6px; display: inline-grid; place-items: center; border: 1px solid #d9e1ec; border-radius: 7px; background: #fff; color: #475467; font-size: .7rem; font-weight: 750; line-height: 1; cursor: pointer; }
+.records-page-button:hover:not(:disabled) { border-color: #9db4d5; background: #f1f6fd; color: #24518e; }
+.records-page-button.is-current, .records-page-button:disabled { border-color: #315f9e; background: #315f9e; color: #fff; cursor: default; }
+.records-page-button:disabled:not(.is-current) { border-color: #e6eaf0; background: #f5f6f8; color: #a0a8b4; }
+.records-page-arrow { min-width: 25px; font-size: .95rem; }
+.records-page-ellipsis { min-width: 13px; color: #8993a3; font-size: .75rem; text-align: center; }
+.records-pagination:empty { display: none; }
+.records-page-button:focus-visible { outline: 2px solid #6d95ce; outline-offset: 2px; }
+.all-records-card { min-height: 260px; flex: 1 1 auto; overflow: hidden; display: flex; flex-direction: column; }
+.all-records-list { min-height: 0; flex: 1 1 auto; overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable; display: flex; flex-direction: column; gap: 7px; padding-right: 3px; }
 .all-records-list .saved-record-item { padding: 9px 10px; }
 .saved-record-duplicate { min-height: 30px; padding: 5px 9px; border: 1px solid #cdd9ec; border-radius: 8px; background: #f5f8fd; color: #315b98; font-size: .68rem; font-weight: 750; cursor: pointer; }
 .saved-record-duplicate:hover { background: #eaf2ff; border-color: #adc2e3; }
@@ -1031,8 +1062,12 @@ dialog::backdrop { background: rgba(15, 23, 42, 0.42); backdrop-filter: blur(2px
   .records-sort-field { grid-column: 1 / 2; }
   .records-clear-button { grid-column: 2 / 3; }
   .tag-match-toggle { margin-left: 0; }
-  .all-records-card { flex: 0 0 auto; min-height: 260px; overflow: visible; }
-  .all-records-list { overflow: visible; }
+  .all-records-card { flex: 1 1 auto; min-height: 260px; overflow: hidden; display: flex; flex-direction: column; }
+  .all-records-list { min-height: 0; flex: 1 1 auto; overflow-y: auto; }
+  .records-heading-title-row { gap: 5px 7px; }
+  .records-pagination { gap: 2px; }
+  .records-page-button { min-width: 25px; height: 25px; padding: 0 5px; font-size: .66rem; }
+  .records-page-arrow { min-width: 23px; }
   .records-topbar { flex-wrap: wrap; gap: 7px; }
   .records-topbar .check-heading { min-width: 0; }
 }
@@ -1414,14 +1449,18 @@ dialog::backdrop { background: rgba(15, 23, 42, 0.42); backdrop-filter: blur(2px
   body { overflow-y: auto; }
   .app { height: auto; min-height: 100dvh; overflow: visible; }
   .home-screen { height: auto; min-height: 100dvh; flex: 0 0 auto; overflow: visible; }
-  .home-layout { flex: 0 0 auto; align-items: stretch; }
+  .home-layout { flex: 1 1 auto; align-items: stretch; }
   .home-left, .home-right { overflow: visible; }
-  .pinned-card { flex: 0 0 auto; min-height: 230px; max-height: none; overflow: visible; }
-  .pinned-list { flex: 0 0 auto; max-height: 340px; overflow-y: auto; }
-  .recent-card { flex: 0 0 auto; min-height: 260px; max-height: none; overflow: visible; }
-  .recent-list { flex: 0 0 auto; max-height: 430px; overflow-y: auto; }
-  .calendar-card { flex: 0 0 auto; min-height: 350px; overflow: visible; }
-  .calendar-grid { min-height: 245px; }
+  .recent-card { flex: 1 1 auto; min-height: 0; max-height: none; overflow: hidden; }
+  .recent-list { flex: 1 1 auto; max-height: none; overflow-y: auto; }
+  .pinned-card { flex: 1 1 auto; min-height: 0; max-height: none; overflow: hidden; }
+  .pinned-list { flex: 1 1 auto; max-height: none; overflow-y: auto; }
+  .calendar-card { flex: 0 0 30%; min-height: 280px; overflow: hidden; }
+  .calendar-grid { min-height: 175px; gap: 3px; }
+  .calendar-day { min-height: 21px; border-radius: 6px; font-size: .76rem; }
+  .calendar-record-count { min-height: 6px; }
+  .calendar-record-count small { font-size: .46rem; }
+  .calendar-record-spacer { height: 6px; }
 }
 
 /* データ管理は各カードを内容の高さに合わせ、画面側でスクロールします。 */
@@ -1483,4 +1522,348 @@ dialog::backdrop { background: rgba(15, 23, 42, 0.42); backdrop-filter: blur(2px
   .record-card-color-entry { grid-template-columns: 1fr; gap: 4px; }
   .card-color-add-row { grid-template-columns: minmax(0,1fr) 39px; }
   .card-color-add-row .small-primary-button { grid-column: 1 / -1; }
+}
+
+
+/* 画面整理・省スペース表示 */
+.home-header-actions { gap: 6px; flex-wrap: nowrap; }
+.new-record-top-button {
+  min-height: 40px; padding: 8px 13px; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  border: 0; border-radius: 11px; background: #c65b32; color: #fff; font-size: .82rem; font-weight: 850;
+  white-space: nowrap; cursor: pointer; box-shadow: 0 3px 8px rgba(171,74,36,.22);
+}
+.new-record-top-button:hover { background: #a94b29; }
+.new-record-top-button > span:first-child { font-size: 1.12rem; line-height: 1; }
+.stats-open-button { background: #6558a6; color: #fff; }
+.stats-open-button:hover { background: #504587; }
+.data-management-open-button { background: #24766e; color: #fff; }
+.data-management-open-button:hover { background: #1d625b; }
+.records-open-button { background: #2e6fae; color: #fff; }
+.records-open-button:hover { background: #245a91; }
+.recent-card .section-heading { align-items: flex-start; }
+.recent-card .section-heading > div:first-child { min-width: 0; }
+.recent-card .section-heading p { max-width: 100%; font-size: .59rem; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.saved-record-summary-line {
+  min-width: 0; width: 100%; display: flex; align-items: baseline; gap: 7px; overflow: hidden; white-space: nowrap;
+}
+.saved-record-summary-line .saved-record-title { flex: 1 1 auto; min-width: 90px; }
+.saved-record-summary-line .saved-record-meta { flex: 0 0 auto; white-space: nowrap; font-size: .62rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.saved-record-summary-line .saved-record-tags {
+  min-width: 0; max-width: 27%; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: #637083; font-size: .61rem;
+}
+.saved-record-title { font-size: .73rem; }
+.saved-record-date-label { font-size: .68rem; }
+.saved-record-name { min-width: 0; }
+.saved-record-quick-edit { padding-top: 4px; }
+.quick-edit-number-row { width: 100%; min-width: 0; display: flex; align-items: flex-start; gap: 7px; }
+.quick-edit-caption { flex: 0 0 16px; padding-top: 7px; color: #687386; font-size: .66rem; font-weight: 850; text-align: center; }
+.quick-edit-number-grid { min-width: 0; flex: 1 1 auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(29px, 33px)); gap: 4px; }
+.quick-edit-number { height: 29px; min-height: 29px; font-size: .78rem; border-radius: 6px; }
+.quick-edit-empty { padding-top: 6px; font-size: .62rem; }
+@media (max-width: 760px) {
+  .home-header-actions { flex-wrap: wrap; justify-content: flex-end; }
+  .recent-card .section-heading { align-items: flex-start; }
+  .recent-heading-actions { flex-wrap: wrap; }
+  .calendar-card { min-height: 285px; }
+  .calendar-grid { min-height: 195px; }
+}
+@media (max-width: 520px) {
+  .new-record-top-button { min-height: 36px; width: 36px; min-width: 36px; padding: 7px; }
+  .new-record-top-button > span:last-child { display: none; }
+  .new-record-top-button > span:first-child { font-size: 1.2rem; }
+  .home-topbar .settings-button { width: 36px; min-width: 36px; padding: 7px; }
+  .home-topbar .settings-button > span:last-child { display: none; }
+  .recent-card .section-heading { flex-wrap: wrap; }
+  .recent-heading-actions { justify-content: flex-start; }
+  .saved-record-summary-line { gap: 4px; }
+  .saved-record-summary-line .saved-record-title { min-width: 72px; }
+  .saved-record-summary-line .saved-record-meta { font-size: .57rem; }
+  .saved-record-summary-line .saved-record-tags { max-width: 22%; font-size: .56rem; }
+  .quick-edit-number-grid { grid-template-columns: repeat(auto-fill, minmax(27px, 30px)); gap: 3px; }
+  .quick-edit-number { height: 27px; min-height: 27px; font-size: .72rem; }
+}
+
+/* 入力欄の3項目を同じ高さで並べる */
+.record-card-color-entry { margin: 0; display: block; }
+.record-card-color-select { height: 37px; }
+.check-collapsible-group .template-buttons,
+.check-collapsible-group .tag-checkboxes { min-height: 0; }
+@media (max-width: 420px) { .record-card-color-select { height: 33px; } }
+
+/* 今回の調整：最近の記録は表示領域内に収まる件数だけを表示し、リスト自体はスクロールさせない */
+.recent-list { overflow: hidden; }
+.recent-list > .saved-record-item[hidden] { display: none !important; }
+/* タグが横幅を超えた場合も非表示にせず、1行の末尾を省略記号で示す */
+.saved-record-tags.is-overflowed {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* チェック画面の定型タイトル・タグはアイコンだけの小さな開閉ボタンにする */
+.check-collapsible-controls { min-width: 0; display: flex; align-items: center; gap: 5px; }
+.check-section-toggle.icon-only {
+  width: 34px; min-width: 34px; min-height: 27px; height: 27px; padding: 2px 5px;
+  justify-content: center; gap: 3px; border-radius: 7px; font-size: .78rem;
+}
+.check-section-toggle.icon-only[aria-expanded="true"] { background: #eaf1fb; border-color: #b9cbe5; color: #244f87; }
+.check-section-toggle-icon { font-size: .9rem; line-height: 1; }
+.check-section-toggle.icon-only .check-section-toggle-mark { font-size: .72rem; }
+
+/* 音声操作・状態表示を提出人数と○△×の間にまとめる */
+.check-screen .summary {
+  display: grid;
+  grid-template-columns: max-content minmax(170px, 1fr) max-content;
+  align-items: center;
+  gap: 6px 10px;
+}
+.check-screen .summary-main { grid-column: 1; }
+.check-screen .summary .voice-area {
+  grid-column: 2; min-width: 0; min-height: 32px; margin: 0; padding: 0;
+  display: flex; align-items: center; gap: 7px; border: 0; border-radius: 0; background: transparent;
+}
+.check-screen .summary .voice-button { min-height: 32px; padding: 5px 9px; gap: 5px; font-size: .72rem; }
+.check-screen .summary .mic-icon { font-size: .86rem; }
+.check-screen .summary .voice-message {
+  min-width: 0; flex: 1 1 auto; display: flex; flex-direction: row; flex-wrap: wrap;
+  align-items: center; gap: 1px 7px; line-height: 1.2;
+}
+.check-screen .summary .voice-status,
+.check-screen .summary .voice-recognition,
+.check-screen .summary .voice-hint { font-size: .62rem; }
+.check-screen .summary .voice-recognition { font-weight: 750; }
+.check-screen .summary .voice-hint { color: #8791a0; }
+.check-screen .summary .summary-detail { grid-column: 3; justify-content: flex-end; flex-wrap: nowrap; gap: 4px; }
+
+/* 一覧・検索は画面全体を縦スクロールできるようにする */
+.records-screen { min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior-y: contain; }
+@media (max-width: 760px) {
+  .recent-list { overflow: visible; }
+  .check-screen .summary { grid-template-columns: minmax(0, 1fr); gap: 5px; }
+  .check-screen .summary-main,
+  .check-screen .summary .voice-area,
+  .check-screen .summary .summary-detail { grid-column: 1; }
+  .check-screen .summary-main { grid-row: 1; }
+  .check-screen .summary .voice-area { grid-row: 2; }
+  .check-screen .summary .summary-detail { grid-row: 3; justify-content: flex-start; flex-wrap: wrap; }
+}
+@media (max-width: 520px) {
+  .check-screen .summary .voice-area { align-items: flex-start; }
+  .check-screen .summary .voice-hint { display: none; }
+}
+
+
+/* 第2段階：チェック画面の入力情報を横一列に圧縮し、現在のタグを右側へ表示 */
+.check-editor { padding: 7px 9px 2px; gap: 5px; }
+.record-meta-fields {
+  display: grid;
+  grid-template-columns: minmax(108px, .78fr) minmax(112px, 1fr) minmax(112px, .92fr) minmax(0, 1.35fr);
+  align-items: center;
+  gap: 5px;
+}
+.date-control { display: block; }
+.date-input { min-height: 35px; padding: 5px 7px; font-size: .76rem; }
+.title-input { min-height: 35px; padding: 5px 7px; font-size: .78rem; }
+.record-card-color-select { height: 35px; min-height: 35px; padding: 5px 22px 5px 7px; font-size: .72rem; }
+.record-meta-tags {
+  min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: #66758a; font-size: .68rem; line-height: 1.3; padding: 0 2px;
+}
+.record-meta-tags.is-empty { visibility: hidden; }
+.check-editor-details {
+  display: flex; flex-direction: column; gap: 7px; min-width: 0;
+  padding: 2px 1px 1px;
+}
+.check-editor-details.hidden { display: none !important; }
+.check-editor-detail-group { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.check-editor-detail-heading {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  color: #526174; font-size: .67rem; line-height: 1.2; font-weight: 800;
+}
+.check-editor-detail-heading .tag-selection-count { font-size: .62rem; font-weight: 600; }
+.check-editor-details .template-buttons,
+.check-editor-details .tag-checkboxes { min-width: 0; padding: 0; }
+.check-editor-details-toggle {
+  align-self: center; display: grid; place-items: center;
+  width: 48px; min-width: 48px; height: 14px; min-height: 14px;
+  margin: 0 auto -1px; padding: 0; border: 0; border-radius: 0 0 8px 8px;
+  background: transparent; color: #8190a3; font-size: 1.05rem; font-weight: 800;
+  line-height: 10px; cursor: pointer;
+}
+.check-editor-details-toggle:hover { color: #315b98; background: #f1f5fa; }
+.check-editor-details-toggle:focus-visible { outline: 2px solid #8aabe8; outline-offset: 1px; border-radius: 5px; }
+@media (max-width: 760px) {
+  .record-meta-fields {
+    grid-template-columns: minmax(100px, .85fr) minmax(105px, 1fr) minmax(105px, .9fr) minmax(0, 1.1fr);
+    gap: 5px;
+  }
+}
+@media (max-width: 520px) {
+  .record-meta-fields { grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr); gap: 5px; }
+  .date-entry { grid-column: 1; }
+  .title-field-entry { grid-column: 2; }
+  .record-card-color-entry { grid-column: 1; }
+  .record-meta-tags { grid-column: 2; font-size: .62rem; }
+  .record-card-color-select { height: 33px; min-height: 33px; font-size: .68rem; }
+  .date-input, .title-input { min-height: 33px; font-size: .72rem; }
+}
+
+
+/* 第3段階試作：コンパクト表示の番号ボタン間隔を詰め、パネルを内容の高さに合わせる */
+.check-screen.is-compact .panel {
+  flex: 0 0 auto;
+  min-height: 0;
+}
+.check-screen.is-compact .number-grid {
+  width: min(100%, 330px);
+  flex: 0 0 auto;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-rows: repeat(var(--grid-rows, 5), 42px);
+  gap: 5px;
+  overflow: visible;
+}
+.check-screen.is-compact .number-button {
+  width: 100%;
+  height: 42px;
+  min-height: 42px;
+  max-height: 42px;
+  justify-self: stretch;
+  align-self: stretch;
+}
+
+/* 読み取り専用の記録日欄では、クリック後に文字カーソルを点滅させない */
+.date-input[readonly] {
+  caret-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+
+/* チェック画面：白い入力カードの空白部分で文字カーソルやテキスト選択を出さない */
+.check-editor {
+  cursor: default;
+  caret-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.check-editor * {
+  -webkit-user-select: none;
+  user-select: none;
+}
+/* 実際に文字を入力するタイトル欄は、通常どおり入力・選択できる */
+.check-editor input:not([readonly]):not([type="checkbox"]):not([type="radio"]) {
+  cursor: text;
+  caret-color: auto;
+  -webkit-user-select: text;
+  user-select: text;
+}
+/* 日付欄・選択欄・各種ボタンは操作可能であることが分かるカーソルを維持 */
+.check-editor input[readonly],
+.check-editor select,
+.check-editor button,
+.check-editor [role="button"] {
+  cursor: pointer;
+}
+.check-editor input[readonly] { caret-color: transparent; }
+
+
+/* 第3段階⑥：最近の記録は最大10件を保持し、枠内でスクロールして確認 */
+.recent-card {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.recent-list {
+  min-height: 0;
+  flex: 1 1 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+  padding-right: 3px;
+}
+
+@media (max-width: 760px) {
+  /* 狭い画面でも最近の記録を独立したスクロール枠にする。
+     ページ全体の縦スクロールは引き続き利用できます。 */
+  .recent-card {
+    height: min(62vh, 560px);
+    min-height: 260px;
+    max-height: 560px;
+    flex: 0 0 auto;
+    overflow: hidden;
+  }
+  .recent-list {
+    min-height: 0;
+    max-height: none;
+    flex: 1 1 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+}
+
+@media (max-width: 520px) {
+  .recent-card {
+    height: min(66vh, 600px);
+    min-height: 250px;
+  }
+}
+
+/* 記録一覧のカード高測定用。画面外で1件ずつ計測し、表示DOMを大量生成しません。 */
+.records-measurement-list { visibility: hidden !important; pointer-events: none !important; }
+
+/* ⑨ 集計条件を横一列にまとめ、狭い画面では読みやすく折り返します。 */
+@media (min-width: 761px) {
+  #personalStatsControls {
+    grid-template-columns:
+      minmax(105px, .72fr)
+      minmax(155px, 1.18fr)
+      minmax(105px, .72fr)
+      minmax(155px, 1.08fr);
+    gap: 10px;
+    align-items: end;
+  }
+
+  #personalStatsControls .stats-goal-controls {
+    display: contents;
+  }
+
+  #classStatsControls {
+    grid-template-columns:
+      minmax(220px, 1.35fr)
+      minmax(105px, .72fr)
+      minmax(155px, 1.08fr);
+    gap: 10px;
+    align-items: end;
+  }
+
+  #classStatsControls .stats-goal-controls {
+    display: contents;
+  }
+}
+
+@media (max-width: 760px) {
+  #personalStatsControls,
+  #classStatsControls {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+    align-items: end;
+  }
+
+  #personalStatsControls .stats-goal-controls,
+  #classStatsControls .stats-goal-controls {
+    display: contents;
+  }
+}
+
+@media (max-width: 520px) {
+  #personalStatsControls,
+  #classStatsControls {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
 }
