@@ -83,8 +83,10 @@ const classStatsPanel = document.getElementById("classStatsPanel");
 const personalStatsSummary = document.getElementById("personalStatsSummary");
 const classStatsSummary = document.getElementById("classStatsSummary");
 const personalStatsTableContainer = document.getElementById("personalStatsTableContainer");
+const personalStatsPagination = document.getElementById("personalStatsPagination");
 const classStatsTableContainer = document.getElementById("classStatsTableContainer");
 const statisticsRecordCount = document.getElementById("statisticsRecordCount");
+const statisticsModeTabs = document.querySelector(".stats-mode-tabs");
 const statsStartDate = document.getElementById("statsStartDate");
 const statsEndDate = document.getElementById("statsEndDate");
 const statsPeriodNote = document.getElementById("statsPeriodNote");
@@ -92,6 +94,19 @@ const statsPeriodPresetButtons = document.querySelectorAll("[data-stat-period]")
 const backToSearchFromCheck = document.getElementById("backToSearchFromCheck");
 const allRecordsTotal = document.getElementById("allRecordsTotal");
 const dataRecordCount = document.getElementById("dataRecordCount");
+const dataStorageUsageText = document.getElementById("dataStorageUsageText");
+const dataStorageUsagePercent = document.getElementById("dataStorageUsagePercent");
+const dataStorageUsageFill = document.getElementById("dataStorageUsageFill");
+const dataStorageUsageMeter = document.getElementById("dataStorageUsageMeter");
+const dataStorageWarning = document.getElementById("dataStorageWarning");
+const storageWarningBackupButton = document.getElementById("storageWarningBackupButton");
+const previousSchoolYearDeleteDescription = document.getElementById("previousSchoolYearDeleteDescription");
+const previousSchoolYearDeletePreview = document.getElementById("previousSchoolYearDeletePreview");
+const deletePreviousSchoolYearRecordsButton = document.getElementById("deletePreviousSchoolYearRecordsButton");
+const deleteRecordsStartDate = document.getElementById("deleteRecordsStartDate");
+const deleteRecordsEndDate = document.getElementById("deleteRecordsEndDate");
+const customPeriodDeletePreview = document.getElementById("customPeriodDeletePreview");
+const deleteCustomPeriodRecordsButton = document.getElementById("deleteCustomPeriodRecordsButton");
 const csvImportMode = document.getElementById("csvImportMode");
 const csvImportFileInput = document.getElementById("csvImportFileInput");
 const csvImportPreview = document.getElementById("csvImportPreview");
@@ -122,6 +137,10 @@ const templateAddInput = document.getElementById("templateAddInput");
 const tagAddInput = document.getElementById("tagAddInput");
 const cardColorNameInput = document.getElementById("cardColorNameInput");
 const cardColorValueInput = document.getElementById("cardColorValueInput");
+const enrollmentPeriodNumberInput = document.getElementById("enrollmentPeriodNumberInput");
+const enrollmentPeriodStartDateInput = document.getElementById("enrollmentPeriodStartDateInput");
+const enrollmentPeriodEndDateInput = document.getElementById("enrollmentPeriodEndDateInput");
+const enrollmentPeriodManagerList = document.getElementById("enrollmentPeriodManagerList");
 const recordCardColorSelect = document.getElementById("recordCardColorSelect");
 const recentTitle = document.getElementById("recentTitle");
 const recentSubtitle = document.getElementById("recentSubtitle");
@@ -157,6 +176,9 @@ let titleTemplates = savedSettings.titleTemplates;
 let tagNames = savedSettings.tagNames;
 let cardColors = savedSettings.cardColors;
 let statisticsGoals = savedSettings.statisticsGoals;
+let enrollmentPeriods = savedSettings.enrollmentPeriods;
+let draftEnrollmentPeriods = cloneEnrollmentPeriods(enrollmentPeriods);
+let statisticsStudentChoices = [];
 let draftTitleTemplates = cloneTitleTemplates(titleTemplates);
 let draftTagNames = [...tagNames];
 let draftCardColors = cloneCardColors(cardColors);
@@ -182,10 +204,15 @@ let recordMeasurementWidth = 0;
 let recordMeasurementAvailableHeight = 0;
 let tagSearchMode = "or";
 let statisticsMode = "personal";
+const PERSONAL_STATS_PAGE_SIZE = 30;
+let personalStatsCurrentPage = 1;
+let personalStatsGroupedCache = [];
 let selectedStatisticsTags = new Set();
 let statisticsTagMode = "or";
 // 表示モードは一覧ごとに独立し、提出状況と一時表示は同じ記録・出席番号間で共有します。
 let quickEditModes = loadQuickEditModes();
+const LOCAL_STORAGE_SOFT_LIMIT_BYTES = 5 * 1024 * 1024;
+let storageThresholdToastShown = false;
 const quickEditClickTimers = new Map();
 const quickEditClickStarts = new Map();
 const quickEditClickListKinds = new Map();
@@ -242,6 +269,7 @@ function loadQuickEditModes() {
 function saveQuickEditModes() {
   try {
     localStorage.setItem(QUICK_EDIT_MODES_STORAGE_KEY, JSON.stringify(quickEditModes));
+    refreshStorageUsageDisplay({ notify: true });
   } catch (error) {
     console.warn("一覧ごとの表示モードを保存できませんでした。", error);
   }
@@ -334,6 +362,171 @@ function cloneStatisticsGoals(source = statisticsGoals) {
   };
 }
 
+function cloneEnrollmentPeriods(items = enrollmentPeriods) {
+  return items.map((item) => ({
+    number: item.number,
+    startDate: item.startDate,
+    endDate: item.endDate || "",
+    legacyStart: Boolean(item.legacyStart)
+  }));
+}
+
+function normalizeEnrollmentPeriods(rawPeriods, legacyTransfers = []) {
+  let source = rawPeriods;
+  // 旧版の「番号＋在籍最終日」形式を、開始日不明の在籍期間として移行します。
+  // 1900-01-01を内部上の下限として使い、過去の記録をすべて従来どおり有効にします。
+  if (!Array.isArray(source)) {
+    source = Array.isArray(legacyTransfers)
+      ? legacyTransfers.map((item) => ({
+          number: item?.number,
+          startDate: "1900-01-01",
+          endDate: item?.lastAttendanceDate,
+          legacyStart: true
+        }))
+      : [];
+  }
+
+  const normalized = [];
+  for (const item of source) {
+    const number = Number(item?.number);
+    const startDate = typeof item?.startDate === "string" ? item.startDate : "";
+    const endDate = typeof item?.endDate === "string" ? item.endDate : "";
+    const legacyStart = Boolean(item?.legacyStart);
+    if (!Number.isInteger(number) || number < 1 || number > MAX_CLASS_SIZE) continue;
+    if (!(legacyStart && startDate === "1900-01-01") && !isValidDateKey(startDate)) continue;
+    if (endDate && !isValidDateKey(endDate)) continue;
+    if (endDate && endDate < startDate) continue;
+    normalized.push({ number, startDate, endDate, legacyStart });
+  }
+
+  normalized.sort((a, b) => a.number - b.number || a.startDate.localeCompare(b.startDate));
+  // 重複・重なり期間は曖昧な在籍判定につながるため、後から重なる期間を採用しません。
+  const result = [];
+  for (const period of normalized) {
+    const overlaps = result.some((existing) => existing.number === period.number
+      && period.startDate <= (existing.endDate || "9999-12-31")
+      && existing.startDate <= (period.endDate || "9999-12-31"));
+    if (!overlaps) result.push(period);
+  }
+  return result;
+}
+
+function getEnrollmentPeriodsForNumber(number, source = enrollmentPeriods) {
+  return source
+    .filter((item) => item.number === Number(number))
+    .sort((a, b) => a.startDate.localeCompare(b.startDate));
+}
+
+function getEnrollmentPeriodForDate(number, dateKey) {
+  if (!dateKey) return null;
+  return getEnrollmentPeriodsForNumber(number).find((period) =>
+    dateKey >= period.startDate && (!period.endDate || dateKey <= period.endDate)
+  ) || null;
+}
+
+function getEnrollmentStatusDescription(number, dateKey) {
+  const periods = getEnrollmentPeriodsForNumber(number);
+  if (!periods.length || !dateKey) return "";
+  if (getEnrollmentPeriodForDate(number, dateKey)) return "";
+  const first = periods[0];
+  const last = periods[periods.length - 1];
+  if (dateKey < first.startDate) return `在籍開始日前（開始日 ${formatEnrollmentDate(first.startDate)}）`;
+  if (last.endDate && dateKey > last.endDate) return `在籍最終日後（最終日 ${formatEnrollmentDate(last.endDate)}）`;
+  return "在籍期間外";
+}
+
+function isStudentEnrolledOnDate(number, dateKey) {
+  if (!dateKey) return true;
+  const periods = getEnrollmentPeriodsForNumber(number);
+  // 在籍期間を一度も設定していない番号は、従来どおり全期間で在籍扱いにします。
+  if (!periods.length) return true;
+  return periods.some((period) => dateKey >= period.startDate && (!period.endDate || dateKey <= period.endDate));
+}
+
+function formatEnrollmentDate(dateKey) {
+  if (!dateKey) return "";
+  const [year, month, day] = dateKey.split("-").map(Number);
+  return `${year}/${month}/${day}`;
+}
+
+function getStudentEnrollmentChoices(maxNumber = MAX_CLASS_SIZE) {
+  const choices = [];
+  for (let number = 1; number <= maxNumber; number += 1) {
+    const periods = getEnrollmentPeriodsForNumber(number);
+    if (!periods.length) {
+      choices.push({ key: `all:${number}`, number, period: null, label: `${number}番` });
+      continue;
+    }
+    for (const period of periods) {
+      const startLabel = period.legacyStart ? "以前" : formatEnrollmentDate(period.startDate);
+      const endLabel = period.endDate ? formatEnrollmentDate(period.endDate) : "在籍中";
+      choices.push({
+        key: `period:${number}:${period.startDate}:${period.endDate || "open"}`,
+        number,
+        period,
+        label: `${number}番（${startLabel}～${endLabel}）`
+      });
+    }
+  }
+  return choices;
+}
+
+function isStudentEnrolledInSelection(record, selection) {
+  if (!selection || Number(selection.number) > Number(record?.classSize || 0)) return false;
+  if (!selection.period) return isStudentEnrolledOnDate(selection.number, record.date);
+  const { startDate, endDate } = selection.period;
+  return record.date >= startDate && (!endDate || record.date <= endDate);
+}
+
+function hasEnrollmentPeriodOverlap(periods, candidate, ignoreIndex = -1) {
+  const candidateEnd = candidate.endDate || "9999-12-31";
+  return periods.some((period, index) => {
+    if (index === ignoreIndex || period.number !== candidate.number) return false;
+    const periodEnd = period.endDate || "9999-12-31";
+    return candidate.startDate <= periodEnd && period.startDate <= candidateEnd;
+  });
+}
+
+function isDateCoveredByEnrollmentPeriods(number, dateKey, periods) {
+  const sameNumberPeriods = periods.filter((period) => period.number === Number(number));
+  // 期間管理を一度も開始していない番号は、従来どおり全期間で在籍扱いです。
+  if (!sameNumberPeriods.length) return true;
+  return sameNumberPeriods.some((period) => dateKey >= period.startDate && (!period.endDate || dateKey <= period.endDate));
+}
+
+function countUncoveredRecordsForNumber(number, periods) {
+  return records.filter((record) => Number(number) <= Number(record.classSize || 0)
+    && !isDateCoveredByEnrollmentPeriods(number, record.date, periods)).length;
+}
+
+function getCurrentSchoolYearStartDate(date = new Date()) {
+  const year = date.getMonth() >= 3 ? date.getFullYear() : date.getFullYear() - 1;
+  return `${year}-04-01`;
+}
+
+function isStudentEligibleForRecord(record, number) {
+  return Number(number) >= 1 && Number(number) <= Number(record?.classSize || 0)
+    && isStudentEnrolledOnDate(number, record.date);
+}
+
+function getEligibleClassSize(record) {
+  let count = 0;
+  for (let number = 1; number <= record.classSize; number += 1) {
+    if (isStudentEligibleForRecord(record, number)) count += 1;
+  }
+  return count;
+}
+
+function getRecordStatusCounts(record) {
+  const counts = { "○": 0, "△": 0, "×": 0 };
+  for (let number = 1; number <= record.classSize; number += 1) {
+    if (!isStudentEligibleForRecord(record, number)) continue;
+    const status = ["○", "△", "×"].includes(record.status[number]) ? record.status[number] : "×";
+    counts[status] += 1;
+  }
+  return counts;
+}
+
 function loadSettings() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {};
@@ -354,7 +547,8 @@ function loadSettings() {
       titleTemplates: normalizeTitleTemplates(saved.titleTemplates, tagNames),
       tagNames,
       cardColors: normalizeCardColors(saved.cardColors),
-      statisticsGoals: normalizeStatisticsGoals(saved.statisticsGoals)
+      statisticsGoals: normalizeStatisticsGoals(saved.statisticsGoals),
+      enrollmentPeriods: normalizeEnrollmentPeriods(saved.enrollmentPeriods, saved.transferStudents)
     };
   } catch (error) {
     console.warn("設定を読み込めませんでした。初期設定で起動します。", error);
@@ -367,13 +561,15 @@ function loadSettings() {
     titleTemplates: cloneTitleTemplates(DEFAULT_TITLE_TEMPLATES),
     tagNames: [...DEFAULT_TAGS],
     cardColors: cloneCardColors(DEFAULT_CARD_COLORS),
-    statisticsGoals: normalizeStatisticsGoals(DEFAULT_STATISTICS_GOALS)
+    statisticsGoals: normalizeStatisticsGoals(DEFAULT_STATISTICS_GOALS),
+    enrollmentPeriods: []
   };
 }
 
 function saveSettings(nextSettings) {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(nextSettings));
+    refreshStorageUsageDisplay({ notify: true });
     return true;
   } catch (error) {
     console.error("設定を保存できませんでした。", error);
@@ -439,6 +635,7 @@ function loadRecords() {
 function persistRecords(nextRecords) {
   try {
     localStorage.setItem(RECORDS_STORAGE_KEY, JSON.stringify(nextRecords));
+    refreshStorageUsageDisplay({ notify: true });
     return true;
   } catch (error) {
     console.error("記録を保存できませんでした。", error);
@@ -526,7 +723,8 @@ function getCurrentSettingsSnapshot() {
     titleTemplates: cloneTitleTemplates(titleTemplates),
     tagNames: [...tagNames],
     cardColors: cloneCardColors(cardColors),
-    statisticsGoals: cloneStatisticsGoals()
+    statisticsGoals: cloneStatisticsGoals(),
+    enrollmentPeriods: cloneEnrollmentPeriods()
   };
 }
 
@@ -682,9 +880,173 @@ function parseCsvImport(text) {
   return { validRecords, invalidRows, duplicateRows, sourceRows: rows.length - 1, invalidExamples };
 }
 
+// ---------- 保存容量の目安表示（localStorage） ----------
+// localStorage はオリジンごとに約5MiBが目安です。文字数×2バイトで概算します。
+function getLocalStorageUsageBytes() {
+  try {
+    let total = 0;
+    for (let index = 0; index < localStorage.length; index += 1) {
+      const key = localStorage.key(index) || "";
+      const value = localStorage.getItem(key) || "";
+      total += (key.length + value.length) * 2;
+    }
+    return total;
+  } catch (error) {
+    console.warn("保存容量を確認できませんでした。", error);
+    return null;
+  }
+}
+
+function formatStorageMiB(bytes) {
+  return `${(bytes / (1024 * 1024)).toFixed(2)}MiB`;
+}
+
+function refreshStorageUsageDisplay({ notify = false } = {}) {
+  if (!dataStorageUsageText || !dataStorageUsagePercent) return null;
+  const usageBytes = getLocalStorageUsageBytes();
+  if (usageBytes === null) {
+    dataStorageUsageText.textContent = "確認できません";
+    dataStorageUsagePercent.textContent = "--%";
+    dataStorageUsagePercent.classList.remove("is-warning", "is-danger");
+    if (dataStorageWarning) dataStorageWarning.classList.add("hidden");
+    if (dataStorageUsageFill) dataStorageUsageFill.style.width = "0%";
+    if (dataStorageUsageMeter) dataStorageUsageMeter.setAttribute("aria-valuenow", "0");
+    return null;
+  }
+
+  const percent = Math.round((usageBytes / LOCAL_STORAGE_SOFT_LIMIT_BYTES) * 100);
+  const barPercent = Math.max(0, Math.min(100, percent));
+  dataStorageUsageText.textContent = `${formatStorageMiB(usageBytes)} / 5.00MiB`;
+  dataStorageUsagePercent.textContent = `${percent}%`;
+  dataStorageUsagePercent.classList.toggle("is-warning", percent >= 80 && percent < 95);
+  dataStorageUsagePercent.classList.toggle("is-danger", percent >= 95);
+  if (dataStorageUsageFill) dataStorageUsageFill.style.width = `${barPercent}%`;
+  if (dataStorageUsageMeter) dataStorageUsageMeter.setAttribute("aria-valuenow", String(barPercent));
+
+  const warningRequired = percent >= 80;
+  if (dataStorageWarning) dataStorageWarning.classList.toggle("hidden", !warningRequired);
+  if (!warningRequired) storageThresholdToastShown = false;
+  else if (notify && !storageThresholdToastShown) {
+    showToast("保存容量が80％以上です。完全バックアップをおすすめします。");
+    storageThresholdToastShown = true;
+  }
+  return { usageBytes, quotaBytes: LOCAL_STORAGE_SOFT_LIMIT_BYTES, percent };
+}
+
+// ---------- 記録データの期間削除 ----------
+function getPreviousAcademicYearCutoffKey(referenceDate = new Date()) {
+  const academicYear = referenceDate.getMonth() >= 3
+    ? referenceDate.getFullYear()
+    : referenceDate.getFullYear() - 1;
+  return `${academicYear}-03-31`;
+}
+
+function formatDateKeyForDisplay(dateKey) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateKey || ""));
+  if (!match) return String(dateKey || "");
+  return `${Number(match[1])}年${Number(match[2])}月${Number(match[3])}日`;
+}
+
+function countRecordsInDateRange(startDate, endDate) {
+  return records.filter((record) => record.date >= startDate && record.date <= endDate).length;
+}
+
+function updatePeriodDeletePreviews() {
+  if (previousSchoolYearDeleteDescription && previousSchoolYearDeletePreview) {
+    const cutoff = getPreviousAcademicYearCutoffKey();
+    const count = records.filter((record) => record.date <= cutoff).length;
+    previousSchoolYearDeleteDescription.textContent = `${formatDateKeyForDisplay(cutoff)}までの記録を削除します。`;
+    previousSchoolYearDeletePreview.textContent = `削除対象：${count}件`;
+    if (deletePreviousSchoolYearRecordsButton) deletePreviousSchoolYearRecordsButton.disabled = count === 0;
+  }
+
+  if (!customPeriodDeletePreview || !deleteCustomPeriodRecordsButton) return;
+  const start = deleteRecordsStartDate?.value || "";
+  const end = deleteRecordsEndDate?.value || "";
+  if (!start || !end) {
+    customPeriodDeletePreview.textContent = "開始日と終了日を選択してください。";
+    deleteCustomPeriodRecordsButton.disabled = true;
+    return;
+  }
+  if (!isValidDateKey(start) || !isValidDateKey(end)) {
+    customPeriodDeletePreview.textContent = "有効な日付を選択してください。";
+    deleteCustomPeriodRecordsButton.disabled = true;
+    return;
+  }
+  if (start > end) {
+    customPeriodDeletePreview.textContent = "開始日は終了日以前の日付にしてください。";
+    deleteCustomPeriodRecordsButton.disabled = true;
+    return;
+  }
+  const count = countRecordsInDateRange(start, end);
+  customPeriodDeletePreview.textContent = `削除対象：${count}件（${formatDateKeyForDisplay(start)}〜${formatDateKeyForDisplay(end)}）`;
+  deleteCustomPeriodRecordsButton.disabled = count === 0;
+}
+
+function removeTemporaryQuickEditStateForRecords(recordIds) {
+  const prefixes = [...recordIds].map((id) => `${id}:`);
+  for (const key of [...quickEditTemporaryVisible]) {
+    if (prefixes.some((prefix) => key.startsWith(prefix))) quickEditTemporaryVisible.delete(key);
+  }
+  for (const key of [...quickEditClickPreviewStatuses.keys()]) {
+    if (prefixes.some((prefix) => key.startsWith(prefix))) quickEditClickPreviewStatuses.delete(key);
+  }
+  for (const key of [...quickEditClickTimers.keys()]) {
+    if (!prefixes.some((prefix) => key.startsWith(prefix))) continue;
+    window.clearTimeout(quickEditClickTimers.get(key));
+    quickEditClickTimers.delete(key);
+    quickEditClickStarts.delete(key);
+    quickEditClickListKinds.delete(key);
+  }
+}
+
+function deleteRecordsForPeriod(startDate, endDate, periodLabel) {
+  const targets = records.filter((record) => record.date >= startDate && record.date <= endDate);
+  if (!targets.length) {
+    showToast("指定した期間に削除できる記録はありません。");
+    return false;
+  }
+  const confirmed = window.confirm(
+    `${periodLabel}に該当する${targets.length}件の記録を削除します。\n設定や定型タイトルは残ります。\n削除前に現在の設定と全記録を完全バックアップとしてダウンロードします。続けますか？`
+  );
+  if (!confirmed) return false;
+
+  // 削除前の完全バックアップを確実にダウンロードできた場合だけ削除へ進みます。
+  if (!downloadFullBackup({ silent: true, prefix: "submission-check-before-period-delete" })) {
+    showToast("バックアップをダウンロードできなかったため、削除を中止しました。");
+    return false;
+  }
+
+  const deletedIds = new Set(targets.map((record) => record.id));
+  const nextRecords = records.filter((record) => !deletedIds.has(record.id));
+  if (!persistRecords(nextRecords)) {
+    showToast("保存に失敗したため、記録は削除していません。バックアップファイルを保管してください。");
+    return false;
+  }
+
+  records = nextRecords;
+  removeTemporaryQuickEditStateForRecords(deletedIds);
+  if (deletedIds.has(currentRecordId)) {
+    currentRecordId = null;
+    currentCheckTouched = false;
+    lastSavedCurrentFingerprint = "";
+  }
+  recordsCurrentPage = 1;
+  recordCardHeightCache.clear();
+  updateHomeRecordViews();
+  renderCalendar();
+  if (recordsScreen && !recordsScreen.classList.contains("hidden")) renderAllRecords(true);
+  updateDataManagementSummary();
+  updatePeriodDeletePreviews();
+  showToast(`${targets.length}件の記録を削除しました。削除前のバックアップをダウンロードしました。`);
+  return true;
+}
+
 function updateDataManagementSummary() {
   if (dataRecordCount) dataRecordCount.textContent = `${records.length}件の記録`;
   if (csvExportNote) csvExportNote.textContent = `現在 ${records.length}件の記録を出力します。設定情報は含まれません。`;
+  refreshStorageUsageDisplay();
+  updatePeriodDeletePreviews();
 }
 
 function getPendingCsvCounts() {
@@ -747,6 +1109,7 @@ function writeRecordsWithRollback(nextRecords) {
   const previous = localStorage.getItem(RECORDS_STORAGE_KEY);
   try {
     localStorage.setItem(RECORDS_STORAGE_KEY, JSON.stringify(nextRecords));
+    refreshStorageUsageDisplay({ notify: true });
     return true;
   } catch (error) {
     try {
@@ -816,6 +1179,10 @@ function validateBackupSettings(raw) {
   if (typeof raw.compactMode !== "boolean") throw new Error("バックアップの表示設定が不正です。");
   if (!Array.isArray(raw.tagNames) || !Array.isArray(raw.titleTemplates)) throw new Error("バックアップのタグまたは定型タイトルが不正です。");
   const normalizedTags = [...new Set(raw.tagNames.filter((tag) => typeof tag === "string" && tag.trim()).map((tag) => tag.trim()))].slice(0, 30);
+  const normalizedEnrollmentPeriods = normalizeEnrollmentPeriods(raw.enrollmentPeriods, raw.transferStudents);
+  if (Array.isArray(raw.enrollmentPeriods) && normalizedEnrollmentPeriods.length !== raw.enrollmentPeriods.length) {
+    throw new Error("バックアップの在籍期間に不正な日付、または同じ番号の重複期間があります。");
+  }
   return {
     classSize: size,
     soundEnabled: raw.soundEnabled,
@@ -824,6 +1191,8 @@ function validateBackupSettings(raw) {
     titleTemplates: normalizeTitleTemplates(raw.titleTemplates, normalizedTags),
     tagNames: normalizedTags,
     cardColors: normalizeCardColors(raw.cardColors),
+    // 旧版の転出設定は、開始日不明の期間として自動移行します。
+    enrollmentPeriods: normalizedEnrollmentPeriods,
     // 旧版バックアップに目標設定がない場合は、初期値（80％・期限内）を補います。
     statisticsGoals: normalizeStatisticsGoals(raw.statisticsGoals)
   };
@@ -860,6 +1229,7 @@ function renderJsonRestorePreview() {
     `学級人数：${pendingJsonRestore.settings.classSize}人`,
     `定型タイトル：${pendingJsonRestore.settings.titleTemplates.length}件`,
     `タグ：${pendingJsonRestore.settings.tagNames.length}件`,
+    `在籍期間の履歴：${pendingJsonRestore.settings.enrollmentPeriods?.length || 0}件`,
     pendingJsonRestore.exportedAt ? `バックアップ日時：${new Date(pendingJsonRestore.exportedAt).toLocaleString("ja-JP")}` : "バックアップ日時：不明",
     "復元すると、現在の設定と記録はバックアップの内容に置き換わります。実行前に現在のデータを別のJSONファイルへ自動保存します。"
   ].join("\n");
@@ -886,6 +1256,7 @@ function writeFullAppDataWithRollback(nextSettings, nextRecords) {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(nextSettings));
     localStorage.setItem(RECORDS_STORAGE_KEY, JSON.stringify(nextRecords));
+    refreshStorageUsageDisplay({ notify: true });
     return true;
   } catch (error) {
     try {
@@ -914,6 +1285,7 @@ function applyFullJsonRestore() {
 
 function openDataManagementScreen() {
   updateDataManagementSummary();
+  refreshStorageUsageDisplay({ notify: true });
   showScreen("data");
 }
 
@@ -1185,7 +1557,7 @@ function refreshRenderedQuickEditPanels(scope) {
 
 function commitQuickEditStatus(recordId, number, nextStatus, listKind = "recent") {
   const target = records.find((record) => record.id === recordId);
-  if (!target || number < 1 || number > target.classSize) return;
+  if (!target || !isStudentEligibleForRecord(target, number)) return;
   if (target.status[number] === nextStatus) return;
 
   // 更新日時は更新しますが、現在表示中のカードはDOM上の位置を保ちます。
@@ -1214,10 +1586,7 @@ function updateRenderedRecordCard(recordId) {
   if (!record) return;
   document.querySelectorAll(".saved-record-item[data-record-id]").forEach((item) => {
     if (item.dataset.recordId !== recordId) return;
-    const counts = { "○": 0, "△": 0, "×": 0 };
-    for (let number = 1; number <= record.classSize; number += 1) {
-      counts[record.status[number]] = (counts[record.status[number]] || 0) + 1;
-    }
+    const counts = getRecordStatusCounts(record);
     const meta = item.querySelector(".saved-record-meta");
     if (meta) meta.textContent = `○ ${counts["○"]}　△ ${counts["△"]}　× ${counts["×"]}`;
     const oldPanel = item.querySelector(".saved-record-quick-edit");
@@ -1236,6 +1605,8 @@ function applyQuickEditNumberButtonStatus(button, status, number) {
 }
 
 function handleQuickEditNumberClick(event, recordId, number, listKind = "recent") {
+  const targetRecord = records.find((item) => item.id === recordId);
+  if (!targetRecord || !isStudentEligibleForRecord(targetRecord, number)) return;
   // 同じ記録・出席番号なら、どの一覧から操作してもクリック判定とプレビューを共有します。
   const key = getQuickEditRecordNumberKey(recordId, number);
   const clickCount = event.detail;
@@ -1295,47 +1666,68 @@ function createQuickEditPanel(record, listKind = "recent") {
   panel.className = "saved-record-quick-edit";
 
   const pendingNumbers = [];
+  const transferredNumbers = [];
+  const displayMode = getQuickEditMode(listKind);
   for (let number = 1; number <= record.classSize; number += 1) {
     const sharedKey = getQuickEditRecordNumberKey(record.id, number);
     const status = quickEditClickPreviewStatuses.get(sharedKey) || record.status[number] || "×";
     const temporarilyVisible = quickEditTemporaryVisible.has(sharedKey) || quickEditClickPreviewStatuses.has(sharedKey);
-    const displayMode = getQuickEditMode(listKind);
-    if (status === "×" || (displayMode === "both" && status === "△") || temporarilyVisible) {
+    const transferred = !isStudentEligibleForRecord(record, number);
+
+    if (transferred) {
+      // 在籍期間外の児童は未提出欄と分け、暗い表示で示します。提出状況の件数には含めません。
+      transferredNumbers.push({ number, status });
+    } else if (status === "×" || (displayMode === "both" && status === "△") || temporarilyVisible) {
       pendingNumbers.push({ number, status });
     }
   }
 
-  const row = document.createElement("div");
-  row.className = "quick-edit-number-row";
-  const heading = document.createElement("span");
-  heading.className = "quick-edit-caption";
-  heading.textContent = "未";
-  row.appendChild(heading);
+  const appendNumberRow = ({ label, numbersToShow, rowClass = "" }) => {
+    const row = document.createElement("div");
+    row.className = `quick-edit-number-row${rowClass ? ` ${rowClass}` : ""}`;
+    const heading = document.createElement("span");
+    heading.className = `quick-edit-caption${rowClass === "is-transfer-row" ? " is-transfer-caption" : ""}`;
+    heading.textContent = label;
+    row.appendChild(heading);
 
-  if (!pendingNumbers.length) {
-    const empty = document.createElement("span");
-    empty.className = "quick-edit-empty";
-    empty.textContent = "なし";
-    row.appendChild(empty);
+    if (!numbersToShow.length) {
+      const empty = document.createElement("span");
+      empty.className = "quick-edit-empty";
+      empty.textContent = "なし";
+      row.appendChild(empty);
+      panel.appendChild(row);
+      return;
+    }
+
+    const numbers = document.createElement("div");
+    numbers.className = "quick-edit-number-grid";
+    numbersToShow.forEach(({ number, status }) => {
+      const transferred = !isStudentEligibleForRecord(record, number);
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = `number-button quick-edit-number ${statusClass(status)}${transferred ? " is-transferred" : ""}`;
+      button.textContent = String(number);
+      button.dataset.recordId = String(record.id);
+      button.dataset.studentNumber = String(number);
+      if (transferred) {
+        button.disabled = true;
+        const unavailableReason = getEnrollmentStatusDescription(number, record.date);
+        button.setAttribute("aria-label", `${number}番、在籍期間外です。操作できません。${unavailableReason}`);
+        button.title = `${number}番：在籍期間外（${unavailableReason || "在籍期間の設定を確認してください"}）`;
+      } else {
+        applyQuickEditNumberButtonStatus(button, status, number);
+        button.addEventListener("click", (event) => handleQuickEditNumberClick(event, record.id, number, listKind));
+      }
+      numbers.appendChild(button);
+    });
+    row.appendChild(numbers);
     panel.appendChild(row);
-    return panel;
-  }
+  };
 
-  const numbers = document.createElement("div");
-  numbers.className = "quick-edit-number-grid";
-  pendingNumbers.forEach(({ number, status }) => {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = `number-button quick-edit-number ${statusClass(status)}`;
-    button.textContent = String(number);
-    button.dataset.recordId = String(record.id);
-    button.dataset.studentNumber = String(number);
-    applyQuickEditNumberButtonStatus(button, status, number);
-    button.addEventListener("click", (event) => handleQuickEditNumberClick(event, record.id, number, listKind));
-    numbers.appendChild(button);
-  });
-  row.appendChild(numbers);
-  panel.appendChild(row);
+  appendNumberRow({ label: "未", numbersToShow: pendingNumbers });
+  if (transferredNumbers.length) {
+    appendNumberRow({ label: "在籍外", numbersToShow: transferredNumbers, rowClass: "is-transfer-row" });
+  }
   return panel;
 }
 
@@ -1397,10 +1789,7 @@ function createSavedRecordElement(record, listKind = "recent") {
   titleName.textContent = record.title;
   title.append(dateLabel, titleName);
 
-  const counts = { "○": 0, "△": 0, "×": 0 };
-  for (let number = 1; number <= record.classSize; number += 1) {
-    counts[record.status[number]] = (counts[record.status[number]] || 0) + 1;
-  }
+  const counts = getRecordStatusCounts(record);
   const meta = document.createElement("span");
   meta.className = "saved-record-meta";
   meta.textContent = `○${counts["○"]} △${counts["△"]} ×${counts["×"]}`;
@@ -1542,8 +1931,8 @@ function getFilteredRecords() {
     if (dateKey && record.date !== dateKey) return false;
 
     if (studentNumber !== null) {
-      // 当時の学級人数に存在しない番号は、その記録の検索対象外です。
-      if (studentNumber > record.classSize) return false;
+      // 当時の学級人数に存在しない番号、または在籍期間外の番号は検索対象外です。
+      if (studentNumber > record.classSize || !isStudentEligibleForRecord(record, studentNumber)) return false;
       const status = record.status[studentNumber] || "×";
       if (studentStatus !== "any" && status !== studentStatus) return false;
     }
@@ -2016,16 +2405,23 @@ function playSuccessSounds(count) {
 function renderButtons() {
   numberGrid.replaceChildren();
   numberGrid.style.setProperty("--grid-rows", String(Math.ceil(classSize / 5)));
+  const currentDate = recordDateInput.dataset.dateKey || getTodayDateKey();
 
   for (let number = 1; number <= classSize; number += 1) {
     const button = document.createElement("button");
+    const isTransferred = !isStudentEnrolledOnDate(number, currentDate);
     button.type = "button";
-    button.className = `number-button ${statusClass(statuses[number])}`;
+    button.className = `number-button ${statusClass(statuses[number])}${isTransferred ? " is-transferred" : ""}`;
     button.textContent = String(number);
     button.dataset.number = String(number);
-    button.setAttribute("aria-label", `${number}番、${statusLabel(statuses[number])}`);
+    button.disabled = isTransferred;
+    const unavailableReason = isTransferred ? getEnrollmentStatusDescription(number, currentDate) : "";
+    button.setAttribute("aria-label", isTransferred
+      ? `${number}番、在籍期間外です。操作できません。${unavailableReason}`
+      : `${number}番、${statusLabel(statuses[number])}`);
     button.setAttribute("aria-pressed", String(statuses[number] !== "×"));
-    button.addEventListener("click", (event) => handleNumberClick(event, number, button));
+    if (!isTransferred) button.addEventListener("click", (event) => handleNumberClick(event, number, button));
+    else button.title = `${number}番：在籍期間外（${unavailableReason}）`;
     numberGrid.appendChild(button);
   }
   updateSummary();
@@ -2044,6 +2440,7 @@ function statusLabel(status) {
 }
 
 function handleNumberClick(event, number, button) {
+  if (!isStudentEnrolledOnDate(number, recordDateInput.dataset.dateKey || getTodayDateKey())) return;
   // シングルクリック：灰色⇄黄色。ダブルクリック：灰色⇄緑色。
   const clickCount = event.detail;
   if (clickCount <= 1 || clickCount % 2 === 1) {
@@ -2061,7 +2458,12 @@ function handleNumberClick(event, number, button) {
 function updateButton(button, number) {
   button.classList.remove("status-○", "status-×", "status-△");
   button.classList.add(statusClass(statuses[number]));
-  button.setAttribute("aria-label", `${number}番、${statusLabel(statuses[number])}`);
+  const isTransferred = !isStudentEnrolledOnDate(number, recordDateInput.dataset.dateKey || getTodayDateKey());
+  button.classList.toggle("is-transferred", isTransferred);
+  button.disabled = isTransferred;
+  button.setAttribute("aria-label", isTransferred
+    ? `${number}番、在籍期間外です。操作できません。`
+    : `${number}番、${statusLabel(statuses[number])}`);
   button.setAttribute("aria-pressed", String(statuses[number] !== "×"));
 }
 
@@ -2069,16 +2471,20 @@ function updateSummary() {
   let complete = 0;
   let other = 0;
   let notSubmitted = 0;
+  let eligibleCount = 0;
+  const currentDate = recordDateInput.dataset.dateKey || getTodayDateKey();
 
   for (let number = 1; number <= classSize; number += 1) {
+    if (!isStudentEnrolledOnDate(number, currentDate)) continue;
+    eligibleCount += 1;
     if (statuses[number] === "○") complete += 1;
     else if (statuses[number] === "△") other += 1;
     else notSubmitted += 1;
   }
 
   const submitted = complete + other;
-  const rate = classSize === 0 ? 0 : (submitted / classSize) * 100;
-  submittedCount.textContent = `提出 ${submitted} / ${classSize}人`;
+  const rate = eligibleCount === 0 ? 0 : (submitted / eligibleCount) * 100;
+  submittedCount.textContent = `提出 ${submitted} / ${eligibleCount}人`;
   completeCount.textContent = `○ ${complete}人`;
   otherCount.textContent = `△ ${other}人`;
   notSubmittedCount.textContent = `× ${notSubmitted}人`;
@@ -2239,10 +2645,12 @@ function applyFinalResult(candidates) {
     return;
   }
 
-  const validNumbers = [...new Set(selected.numbers)].filter((number) =>
+  const inClassNumbers = [...new Set(selected.numbers)].filter((number) =>
     Number.isInteger(number) && number >= 1 && number <= classSize &&
     numberGrid.querySelector(`[data-number="${number}"]`)
   );
+  const transferredNumbers = inClassNumbers.filter((number) => !isStudentEnrolledOnDate(number, recordDateInput.dataset.dateKey || getTodayDateKey()));
+  const validNumbers = inClassNumbers.filter((number) => isStudentEnrolledOnDate(number, recordDateInput.dataset.dateKey || getTodayDateKey()));
 
   // すでに黄色の番号は除き、実際に色が変わる番号だけを反映・カウントします。
   const changedNumbers = validNumbers.filter((number) => statuses[number] !== "○");
@@ -2259,14 +2667,16 @@ function applyFinalResult(candidates) {
     }
     setVoiceRecognition(`認識結果：「${rawTranscript}」→ ${validNumbers.join("・")}番を確認`);
     if (changedNumbers.length > 0) {
-      setVoiceStatus(`${changedNumbers.join("・")}番の色を変更しました。続けて読み上げてください。`);
+      setVoiceStatus(`${changedNumbers.join("・")}番の色を変更しました。${transferredNumbers.length ? `在籍期間外の${transferredNumbers.join("・")}番は除外しました。` : "続けて読み上げてください。"}`);
       playSuccessSounds(changedNumbers.length);
     } else {
       setVoiceStatus(`${validNumbers.join("・")}番はすでに黄色です。`);
     }
   } else {
     setVoiceRecognition(`認識結果：「${rawTranscript}」→ 対象の番号なし`);
-    setVoiceStatus("現在の学級人数に含まれない番号でした。");
+    setVoiceStatus(transferredNumbers.length
+      ? `在籍期間外の${transferredNumbers.join("・")}番は変更できません。`
+      : "現在の学級人数に含まれない番号でした。");
     playFeedbackSound("failure");
   }
 }
@@ -2642,9 +3052,15 @@ function openStatisticsScreen() {
   showScreen("statistics");
 }
 
+function syncStatisticsModeTabAppearance() {
+  if (!statisticsModeTabs) return;
+  statisticsModeTabs.dataset.activeMode = statisticsMode === "class" ? "class" : "personal";
+}
+
 function setStatisticsMode(mode) {
   statisticsMode = mode === "class" ? "class" : "personal";
   const isPersonal = statisticsMode === "personal";
+  syncStatisticsModeTabAppearance();
   document.getElementById("personalStatsTab").classList.toggle("is-active", isPersonal);
   document.getElementById("classStatsTab").classList.toggle("is-active", !isPersonal);
   document.getElementById("personalStatsTab").setAttribute("aria-pressed", String(isPersonal));
@@ -2689,8 +3105,8 @@ function renderStatisticsTagChoices() {
   statsTagMatchOrButton.setAttribute("aria-pressed", String(statisticsTagMode === "or"));
   statsTagMatchAndButton.setAttribute("aria-pressed", String(statisticsTagMode === "and"));
   statsTagMatchDescription.textContent = statisticsTagMode === "and"
-    ? "AND検索：選択したすべてのタグを含む記録"
-    : "OR検索：選択したタグのいずれかを含む記録";
+    ? "AND：すべてを含む"
+    : "OR：いずれかを含む";
 }
 
 function updateStatisticsSelectOptions() {
@@ -2702,15 +3118,16 @@ function updateStatisticsSelectOptions() {
     .sort((a, b) => a.localeCompare(b, "ja"));
 
   statsStudentSelect.replaceChildren();
-  for (let number = 1; number <= MAX_CLASS_SIZE; number += 1) {
+  statisticsStudentChoices = getStudentEnrollmentChoices(MAX_CLASS_SIZE);
+  for (const choice of statisticsStudentChoices) {
     const option = document.createElement("option");
-    option.value = String(number);
-    option.textContent = `${number}番`;
+    option.value = choice.key;
+    option.textContent = choice.label;
     statsStudentSelect.appendChild(option);
   }
-  statsStudentSelect.value = previousStudent && Number(previousStudent) >= 1 && Number(previousStudent) <= MAX_CLASS_SIZE
+  statsStudentSelect.value = statisticsStudentChoices.some((choice) => choice.key === previousStudent)
     ? previousStudent
-    : "1";
+    : (statisticsStudentChoices[0]?.key || "all:1");
 
   statsPersonalTitleFilter.replaceChildren();
   const allOption = document.createElement("option");
@@ -2739,6 +3156,13 @@ function updateStatisticsSelectOptions() {
   statsClassTitleSelect.value = previousClassTitle === "__all__" || titles.includes(previousClassTitle)
     ? previousClassTitle
     : "__all__";
+}
+
+function getSelectedStatisticsStudentChoice() {
+  const selectedKey = statsStudentSelect.value;
+  return statisticsStudentChoices.find((choice) => choice.key === selectedKey)
+    || statisticsStudentChoices[0]
+    || { number: 1, period: null, label: "1番", key: "all:1" };
 }
 
 function getStatisticsFilteredRecords() {
@@ -2833,12 +3257,12 @@ function updateStatisticsPeriodNote() {
   const end = statsEndDate.value;
   statsPeriodNote.classList.remove("is-error");
   if (start && end && start > end) {
-    statsPeriodNote.textContent = "開始日は終了日以前の日付にしてください。結果は表示されません。";
+    statsPeriodNote.textContent = "開始日≦終了日にしてください（結果なし）";
     statsPeriodNote.classList.add("is-error");
   } else if (!start && !end) {
-    statsPeriodNote.textContent = "全期間を集計します。期間指定は保存されません。";
+    statsPeriodNote.textContent = "全期間（期間指定は保存されません）";
   } else {
-    statsPeriodNote.textContent = `${start || "開始日の指定なし"} ～ ${end || "終了日の指定なし"}（期間指定は保存されません）`;
+    statsPeriodNote.textContent = `${start || "開始日なし"}～${end || "終了日なし"}`;
   }
 }
 
@@ -2930,59 +3354,158 @@ function countStudentStatuses(studentRecords, studentNumber) {
   return counts;
 }
 
-function renderPersonalStatistics() {
-  const studentNumber = Number(statsStudentSelect.value) || 1;
-  const titleFilter = statsPersonalTitleFilter.value;
-  const goal = statisticsGoals.personal;
-  const filtered = getStatisticsFilteredRecords().filter((record) =>
-    titleFilter === "__all__" || record.title === titleFilter
-  );
-  const applicableRecords = filtered.filter((record) => studentNumber <= record.classSize);
+function aggregatePersonalStatistics(sourceRecords, options) {
+  const {
+    studentNumber,
+    enrollmentPeriod,
+    titleFilter,
+    startDate,
+    endDate,
+    selectedTags,
+    tagMode
+  } = options;
+  const totalCounts = { "○": 0, "△": 0, "×": 0 };
   const grouped = new Map();
-  for (const record of applicableRecords) {
-    if (!grouped.has(record.title)) grouped.set(record.title, []);
-    grouped.get(record.title).push(record);
+  let matchingRecordCount = 0;
+
+  // 期間が逆転している場合は、従来どおり集計対象を空にします。
+  if (startDate && endDate && startDate > endDate) {
+    return { filteredCount: 0, total: 0, totalCounts, groups: [] };
   }
 
-  let totalCounts = { "○": 0, "△": 0, "×": 0 };
-  for (const record of applicableRecords) {
-    const status = ["○", "△", "×"].includes(record.status[studentNumber]) ? record.status[studentNumber] : "×";
+  // 期間・タグ・出席番号・タイトルを1回の走査で判定し、タイトルごとの件数と状態を直接集計します。
+  for (const record of sourceRecords) {
+    if (startDate && record.date < startDate) continue;
+    if (endDate && record.date > endDate) continue;
+
+    const recordTags = Array.isArray(record.tags) ? record.tags : [];
+    if (selectedTags.length) {
+      const matchesTags = tagMode === "and"
+        ? selectedTags.every((tag) => recordTags.includes(tag))
+        : selectedTags.some((tag) => recordTags.includes(tag));
+      if (!matchesTags) continue;
+    }
+    if (titleFilter !== "__all__" && record.title !== titleFilter) continue;
+    if (!isStudentEnrolledInSelection(record, { number: studentNumber, period: enrollmentPeriod })) continue;
+    matchingRecordCount += 1;
+
+    const rawStatus = record.status && record.status[studentNumber];
+    const status = ["○", "△", "×"].includes(rawStatus) ? rawStatus : "×";
     totalCounts[status] += 1;
-  }
-  const total = applicableRecords.length;
-  const deadlineAverage = formatStatisticsRate(totalCounts["○"], total);
-  const finalAverage = formatStatisticsRate(totalCounts["○"] + totalCounts["△"], total);
 
-  if (total) {
-    renderStatisticsSummary(personalStatsSummary, [
-      makeStatisticsSummaryCard("出席番号", `${studentNumber}番`, `${total}件の記録を集計`),
-      makeStatisticsSummaryCard("期限内提出率", deadlineAverage, `○ ${totalCounts["○"]}回 / ${total}回`),
-      makeStatisticsSummaryCard("最終提出率", finalAverage, `○＋△ ${totalCounts["○"] + totalCounts["△"]}回 / ${total}回`)
-    ]);
+    const title = typeof record.title === "string" ? record.title : "（タイトルなし）";
+    let item = grouped.get(title);
+    if (!item) {
+      item = { title, count: 0, counts: { "○": 0, "△": 0, "×": 0 } };
+      grouped.set(title, item);
+    }
+    item.count += 1;
+    item.counts[status] += 1;
+  }
+
+  const groups = [...grouped.values()];
+  // 件数の多い提出物を先に表示し、同数の場合はタイトル順で安定させます。
+  groups.sort((a, b) => b.count - a.count || a.title.localeCompare(b.title, "ja"));
+
+  return {
+    filteredCount: matchingRecordCount,
+    total: totalCounts["○"] + totalCounts["△"] + totalCounts["×"],
+    totalCounts,
+    groups
+  };
+}
+
+function renderPersonalStatisticsPagination(totalItems) {
+  if (!personalStatsPagination) return;
+  personalStatsPagination.replaceChildren();
+
+  const pageCount = Math.ceil(totalItems / PERSONAL_STATS_PAGE_SIZE);
+  if (pageCount <= 1) return;
+
+  const addEllipsis = () => {
+    const span = document.createElement("span");
+    span.className = "records-page-ellipsis";
+    span.textContent = "…";
+    span.setAttribute("aria-hidden", "true");
+    personalStatsPagination.appendChild(span);
+  };
+  const addPageButton = (page, isCurrent = false) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = `records-page-button${isCurrent ? " is-current" : ""}`;
+    button.textContent = String(page);
+    button.disabled = isCurrent;
+    button.setAttribute("aria-label", `${page}ページ目`);
+    if (isCurrent) button.setAttribute("aria-current", "page");
+    button.addEventListener("click", () => {
+      if (page === personalStatsCurrentPage) return;
+      personalStatsCurrentPage = page;
+      renderPersonalStatisticsPage();
+    });
+    personalStatsPagination.appendChild(button);
+  };
+  const addArrow = (label, page, disabled, ariaLabel) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "records-page-button records-page-arrow";
+    button.textContent = label;
+    button.disabled = disabled;
+    button.setAttribute("aria-label", ariaLabel);
+    button.addEventListener("click", () => {
+      if (disabled) return;
+      personalStatsCurrentPage = page;
+      renderPersonalStatisticsPage();
+    });
+    personalStatsPagination.appendChild(button);
+  };
+
+  addArrow("‹", personalStatsCurrentPage - 1, personalStatsCurrentPage <= 1, "前のページ");
+  if (pageCount <= 7) {
+    for (let page = 1; page <= pageCount; page += 1) addPageButton(page, page === personalStatsCurrentPage);
+  } else if (personalStatsCurrentPage <= 4) {
+    for (let page = 1; page <= 5; page += 1) addPageButton(page, page === personalStatsCurrentPage);
+    addEllipsis();
+    addPageButton(pageCount);
+  } else if (personalStatsCurrentPage >= pageCount - 3) {
+    addPageButton(1);
+    addEllipsis();
+    for (let page = pageCount - 4; page <= pageCount; page += 1) addPageButton(page, page === personalStatsCurrentPage);
   } else {
-    renderStatisticsSummary(personalStatsSummary, []);
+    addPageButton(1);
+    addEllipsis();
+    for (let page = personalStatsCurrentPage - 1; page <= personalStatsCurrentPage + 1; page += 1) {
+      addPageButton(page, page === personalStatsCurrentPage);
+    }
+    addEllipsis();
+    addPageButton(pageCount);
   }
+  addArrow("›", personalStatsCurrentPage + 1, personalStatsCurrentPage >= pageCount, "次のページ");
+}
 
-  const titles = [...grouped.keys()].sort((a, b) => a.localeCompare(b, "ja"));
+function renderPersonalStatisticsPage() {
+  const goal = statisticsGoals.personal;
+  const pageCount = Math.max(1, Math.ceil(personalStatsGroupedCache.length / PERSONAL_STATS_PAGE_SIZE));
+  personalStatsCurrentPage = Math.min(Math.max(1, personalStatsCurrentPage), pageCount);
+  const startIndex = (personalStatsCurrentPage - 1) * PERSONAL_STATS_PAGE_SIZE;
+  const pageGroups = personalStatsGroupedCache.slice(startIndex, startIndex + PERSONAL_STATS_PAGE_SIZE);
   const passingRows = [];
-  const rows = titles.map((title) => {
-    const itemRecords = grouped.get(title);
-    const counts = countStudentStatuses(itemRecords, studentNumber);
-    const count = itemRecords.length;
-    const deadlineRate = count ? (counts["○"] / count) * 100 : 0;
-    const finalRate = count ? ((counts["○"] + counts["△"]) / count) * 100 : 0;
+  const rows = pageGroups.map((item) => {
+    const count = item.count;
+    const deadlineRate = count ? (item.counts["○"] / count) * 100 : 0;
+    const finalRate = count ? ((item.counts["○"] + item.counts["△"]) / count) * 100 : 0;
     const judgedRate = goal.basis === "final" ? finalRate : deadlineRate;
     passingRows.push(judgedRate >= goal.target);
     return [
-      title,
+      item.title,
       `${count}件`,
-      counts["○"],
-      counts["△"],
-      counts["×"],
-      formatStatisticsRate(counts["○"], count),
-      formatStatisticsRate(counts["○"] + counts["△"], count)
+      item.counts["○"],
+      item.counts["△"],
+      item.counts["×"],
+      formatStatisticsRate(item.counts["○"], count),
+      formatStatisticsRate(item.counts["○"] + item.counts["△"], count)
     ];
   });
+
   renderStatisticsTable(
     personalStatsTableContainer,
     ["提出物", "記録数", "○", "△", "×", "期限内", "最終"],
@@ -2990,12 +3513,47 @@ function renderPersonalStatistics() {
     "この児童が対象となる記録はありません。出席番号やタグの条件を変更してください。",
     passingRows
   );
+  renderPersonalStatisticsPagination(personalStatsGroupedCache.length);
 }
 
-function renderClassStatistics() {
+function renderPersonalStatistics() {
+  const studentChoice = getSelectedStatisticsStudentChoice();
+  const studentNumber = Number(studentChoice.number) || 1;
+  const titleFilter = statsPersonalTitleFilter.value;
+  const aggregate = aggregatePersonalStatistics(records, {
+    studentNumber,
+    enrollmentPeriod: studentChoice.period,
+    titleFilter,
+    startDate: statsStartDate.value,
+    endDate: statsEndDate.value,
+    selectedTags: [...selectedStatisticsTags],
+    tagMode: statisticsTagMode
+  });
+
+  statisticsRecordCount.textContent = `${aggregate.filteredCount}件を集計対象`;
+  const total = aggregate.total;
+  const totalCounts = aggregate.totalCounts;
+  const deadlineAverage = formatStatisticsRate(totalCounts["○"], total);
+  const finalAverage = formatStatisticsRate(totalCounts["○"] + totalCounts["△"], total);
+
+  if (total) {
+    renderStatisticsSummary(personalStatsSummary, [
+      makeStatisticsSummaryCard("出席番号", studentChoice.label, `${total}件の記録を集計`),
+      makeStatisticsSummaryCard("期限内提出率", deadlineAverage, `○ ${totalCounts["○"]}回 / ${total}回`),
+      makeStatisticsSummaryCard("最終提出率", finalAverage, `○＋△ ${totalCounts["○"] + totalCounts["△"]}回 / ${total}回`)
+    ]);
+  } else {
+    renderStatisticsSummary(personalStatsSummary, []);
+  }
+
+  personalStatsGroupedCache = aggregate.groups;
+  personalStatsCurrentPage = 1;
+  renderPersonalStatisticsPage();
+}
+
+function renderClassStatistics(filteredRecords) {
   const title = statsClassTitleSelect.value || "__all__";
   const goal = statisticsGoals.class;
-  const filteredRecords = getStatisticsFilteredRecords();
   const matchingRecords = title === "__all__"
     ? filteredRecords
     : filteredRecords.filter((record) => record.title === title);
@@ -3014,15 +3572,16 @@ function renderClassStatistics() {
     return;
   }
 
-  const maxClassSize = Math.max(...matchingRecords.map((record) => record.classSize));
+  const maxClassSize = matchingRecords.reduce((maximum, record) => Math.max(maximum, Number(record.classSize) || 0), 0);
   const rows = [];
   const passingRows = [];
   const studentRates = [];
-  for (let studentNumber = 1; studentNumber <= maxClassSize; studentNumber += 1) {
-    // 当時の学級人数に含まれていた記録だけを、この児童の分母にします。
-    const studentRecords = matchingRecords.filter((record) => studentNumber <= record.classSize);
+  // 同じ出席番号が別の在籍期間で使われた場合は、別の児童として集計します。
+  const studentChoices = getStudentEnrollmentChoices(maxClassSize);
+  for (const choice of studentChoices) {
+    const studentRecords = matchingRecords.filter((record) => isStudentEnrolledInSelection(record, choice));
     if (!studentRecords.length) continue;
-    const counts = countStudentStatuses(studentRecords, studentNumber);
+    const counts = countStudentStatuses(studentRecords, choice.number);
     const denominator = studentRecords.length;
     const deadlineRate = (counts["○"] / denominator) * 100;
     const finalRate = ((counts["○"] + counts["△"]) / denominator) * 100;
@@ -3030,7 +3589,7 @@ function renderClassStatistics() {
     passingRows.push(judgedRate >= goal.target);
     studentRates.push({ deadlineRate, finalRate });
     rows.push([
-      `${studentNumber}番`,
+      choice.label,
       `${denominator}件`,
       counts["○"],
       counts["△"],
@@ -3087,7 +3646,8 @@ function saveStatisticsGoal(mode) {
     titleTemplates: cloneTitleTemplates(titleTemplates),
     tagNames: [...tagNames],
     cardColors: cloneCardColors(cardColors),
-    statisticsGoals: nextGoals
+    statisticsGoals: nextGoals,
+    enrollmentPeriods: cloneEnrollmentPeriods()
   };
   if (!saveSettings(nextSettings)) return;
   statisticsGoals = nextGoals;
@@ -3098,10 +3658,14 @@ function saveStatisticsGoal(mode) {
 
 function renderStatisticsResults() {
   updateStatisticsPeriodNote();
-  const filteredCount = getStatisticsFilteredRecords().length;
-  statisticsRecordCount.textContent = `${filteredCount}件を集計対象`;
-  if (statisticsMode === "personal") renderPersonalStatistics();
-  else renderClassStatistics();
+  if (statisticsMode === "personal") {
+    // 個人別集計はrenderPersonalStatistics内の1回の走査で件数も同時に集計します。
+    renderPersonalStatistics();
+    return;
+  }
+  const filteredRecords = getStatisticsFilteredRecords();
+  statisticsRecordCount.textContent = `${filteredRecords.length}件を集計対象`;
+  renderClassStatistics(filteredRecords);
 }
 
 function renderStatistics() {
@@ -3109,6 +3673,7 @@ function renderStatistics() {
   updateStatisticsSelectOptions();
   renderStatisticsTagChoices();
   const isPersonal = statisticsMode === "personal";
+  syncStatisticsModeTabAppearance();
   personalStatsGoalInput.value = String(statisticsGoals.personal.target);
   personalStatsGoalBasis.value = statisticsGoals.personal.basis;
   classStatsGoalInput.value = String(statisticsGoals.class.target);
@@ -3173,12 +3738,16 @@ function openSettings() {
   draftTitleTemplates = cloneTitleTemplates(titleTemplates);
   draftTagNames = [...tagNames];
   draftCardColors = cloneCardColors(cardColors);
+  draftEnrollmentPeriods = cloneEnrollmentPeriods(enrollmentPeriods);
   classSizeInput.value = String(defaultClassSize);
   soundEnabledInput.checked = soundEnabled;
   soundVolumeInput.value = String(soundVolume);
   renderTemplateManagerList(templateManagerList, draftTitleTemplates);
   renderManagerList(tagManagerList, draftTagNames, "tag");
   renderCardColorManagerList();
+  renderEnrollmentPeriodManagerList();
+  updateEnrollmentPeriodNumberOptions();
+  if (enrollmentPeriodStartDateInput && !enrollmentPeriodStartDateInput.value) enrollmentPeriodStartDateInput.value = getCurrentSchoolYearStartDate();
   updateSoundControls();
   showScreen("settings");
 }
@@ -3202,16 +3771,19 @@ function applyDraftSettings({ notify = false, allowInvalidClassSize = false } = 
     titleTemplates: cloneTitleTemplates(draftTitleTemplates),
     tagNames: [...draftTagNames],
     cardColors: cloneCardColors(draftCardColors),
-    statisticsGoals: cloneStatisticsGoals()
+    statisticsGoals: cloneStatisticsGoals(),
+    enrollmentPeriods: normalizeEnrollmentPeriods(draftEnrollmentPeriods)
   };
   if (!saveSettings(nextSettings)) return false;
 
+  const previousEnrollmentSignature = JSON.stringify(enrollmentPeriods);
   defaultClassSize = nextClassSize;
   soundEnabled = nextSettings.soundEnabled;
   soundVolume = nextSettings.soundVolume;
   titleTemplates = cloneTitleTemplates(draftTitleTemplates);
   tagNames = [...draftTagNames];
   cardColors = cloneCardColors(draftCardColors);
+  enrollmentPeriods = cloneEnrollmentPeriods(nextSettings.enrollmentPeriods);
   const previousSelectedTags = [...selectedTags];
   selectedTags = selectedTags.filter((tag) => tagNames.includes(tag));
   const activeCheck = settingsReturnScreen === "check";
@@ -3228,6 +3800,17 @@ function applyDraftSettings({ notify = false, allowInvalidClassSize = false } = 
   renderRecordTagChoices();
   renderRecordCardColorSelect(recordCardColorSelect?.value || "");
   renderCardColorManagerList();
+  renderEnrollmentPeriodManagerList();
+  updateEnrollmentPeriodNumberOptions();
+  if (previousEnrollmentSignature !== JSON.stringify(enrollmentPeriods)) {
+    if (!checkScreen.classList.contains("hidden")) renderButtons();
+    updateHomeRecordViews();
+    if (!recordsScreen.classList.contains("hidden")) renderAllRecords();
+    if (!statisticsScreen.classList.contains("hidden")) {
+      updateStatisticsSelectOptions();
+      renderStatisticsResults();
+    }
+  }
   if (notify) showToast("設定を自動保存しました。");
   return true;
 }
@@ -3325,12 +3908,192 @@ function updateSelectedTagCount() {
   }
 }
 
+function updateEnrollmentPeriodNumberOptions() {
+  if (!enrollmentPeriodNumberInput) return;
+  const previous = enrollmentPeriodNumberInput.value;
+  enrollmentPeriodNumberInput.replaceChildren();
+  for (let number = 1; number <= MAX_CLASS_SIZE; number += 1) {
+    const option = document.createElement("option");
+    option.value = String(number);
+    option.textContent = `${number}番`;
+    enrollmentPeriodNumberInput.appendChild(option);
+  }
+  enrollmentPeriodNumberInput.disabled = false;
+  enrollmentPeriodNumberInput.value = [...enrollmentPeriodNumberInput.options].some((option) => option.value === previous)
+    ? previous
+    : enrollmentPeriodNumberInput.options[0]?.value || "1";
+}
+
+function renderEnrollmentPeriodManagerList() {
+  if (!enrollmentPeriodManagerList) return;
+  enrollmentPeriodManagerList.replaceChildren();
+  if (!draftEnrollmentPeriods.length) {
+    const empty = document.createElement("p");
+    empty.className = "manager-empty";
+    empty.textContent = "在籍期間はまだ登録されていません。";
+    enrollmentPeriodManagerList.appendChild(empty);
+    return;
+  }
+
+  const sorted = [...draftEnrollmentPeriods].sort((a, b) => a.number - b.number || a.startDate.localeCompare(b.startDate));
+  for (const period of sorted) {
+    const row = document.createElement("div");
+    row.className = "manager-row enrollment-period-row";
+    const name = document.createElement("strong");
+    name.className = "manager-name enrollment-period-name";
+    name.textContent = `${period.number}番`;
+
+    const startWrap = document.createElement("label");
+    startWrap.className = "enrollment-period-date-label";
+    const startCaption = document.createElement("span");
+    startCaption.textContent = "開始日";
+    if (period.legacyStart) {
+      const legacyText = document.createElement("span");
+      legacyText.className = "enrollment-period-legacy-start";
+      legacyText.textContent = "以前から";
+      startWrap.append(startCaption, legacyText);
+    } else {
+      const startInput = document.createElement("input");
+      startInput.type = "date";
+      startInput.className = "enrollment-period-date-input";
+      startInput.value = period.startDate;
+      startInput.setAttribute("aria-label", `${period.number}番の在籍開始日`);
+      startInput.addEventListener("change", () => {
+        const candidate = { ...period, startDate: startInput.value, legacyStart: false };
+        updateEnrollmentPeriodFromManager(period, candidate, startInput);
+      });
+      startWrap.append(startCaption, startInput);
+    }
+
+    const endWrap = document.createElement("label");
+    endWrap.className = "enrollment-period-date-label";
+    const endCaption = document.createElement("span");
+    endCaption.textContent = "終了日";
+    const endInput = document.createElement("input");
+    endInput.type = "date";
+    endInput.className = "enrollment-period-date-input";
+    endInput.value = period.endDate || "";
+    endInput.setAttribute("aria-label", `${period.number}番の在籍終了日。空欄は現在も在籍中`);
+    endInput.title = "空欄の場合は、現在も在籍中として扱います。";
+    endInput.addEventListener("change", () => {
+      const candidate = { ...period, endDate: endInput.value };
+      updateEnrollmentPeriodFromManager(period, candidate, endInput);
+    });
+    endWrap.append(endCaption, endInput);
+
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "manager-action-button danger-action";
+    remove.textContent = "削除";
+    remove.setAttribute("aria-label", `${period.number}番の在籍期間を削除`);
+    remove.addEventListener("click", () => {
+      const startText = period.legacyStart ? "以前から" : formatEnrollmentDate(period.startDate);
+      const endText = period.endDate ? formatEnrollmentDate(period.endDate) : "現在";
+      const nextPeriods = draftEnrollmentPeriods.filter((item) => !(item.number === period.number && item.startDate === period.startDate && item.endDate === period.endDate));
+      const newlyUncovered = records.filter((record) => Number(period.number) <= Number(record.classSize || 0)
+        && isDateCoveredByEnrollmentPeriods(period.number, record.date, draftEnrollmentPeriods)
+        && !isDateCoveredByEnrollmentPeriods(period.number, record.date, nextPeriods)).length;
+      const remainingPeriods = nextPeriods.filter((item) => item.number === period.number).length;
+      const effectNote = remainingPeriods === 0
+        ? "この番号の在籍期間履歴がなくなるため、以後はすべての日付で在籍扱いに戻ります。"
+        : `${newlyUncovered}件の記録が在籍期間外となり、提出人数・集計の対象から外れます。`;
+      if (!window.confirm(`${period.number}番の在籍期間（${startText}～${endText}）を削除しますか？\n${effectNote}\n提出記録そのものは削除されません。`)) return;
+      draftEnrollmentPeriods = nextPeriods;
+      persistManagerChanges();
+      showToast(`${period.number}番の在籍期間を削除しました。`);
+    });
+
+    row.append(name, startWrap, endWrap, remove);
+    enrollmentPeriodManagerList.appendChild(row);
+  }
+}
+
+function updateEnrollmentPeriodFromManager(original, candidate, inputElement) {
+  if (!candidate.legacyStart && !isValidDateKey(candidate.startDate)) {
+    inputElement.value = original[inputElement.getAttribute("aria-label").includes("開始日") ? "startDate" : "endDate"] || "";
+    showToast("在籍開始日を正しく入力してください。");
+    return;
+  }
+  if (candidate.endDate && !isValidDateKey(candidate.endDate)) {
+    inputElement.value = original.endDate || "";
+    showToast("在籍終了日を正しく入力してください。");
+    return;
+  }
+  if (candidate.endDate && candidate.endDate < candidate.startDate) {
+    inputElement.value = original[inputElement.getAttribute("aria-label").includes("開始日") ? "startDate" : "endDate"] || "";
+    showToast("在籍終了日は開始日以降にしてください。");
+    return;
+  }
+
+  const originalIndex = draftEnrollmentPeriods.findIndex((item) =>
+    item.number === original.number && item.startDate === original.startDate && item.endDate === original.endDate
+  );
+  if (originalIndex < 0) return;
+  const others = draftEnrollmentPeriods.filter((_, index) => index !== originalIndex);
+  if (hasEnrollmentPeriodOverlap(others, candidate)) {
+    inputElement.value = original[inputElement.getAttribute("aria-label").includes("開始日") ? "startDate" : "endDate"] || "";
+    showToast("同じ出席番号の在籍期間が重なっています。期間が重ならないように設定してください。");
+    return;
+  }
+  const nextPeriods = [...others, candidate];
+  const newlyUncovered = records.filter((record) => Number(candidate.number) <= Number(record.classSize || 0)
+    && isDateCoveredByEnrollmentPeriods(candidate.number, record.date, draftEnrollmentPeriods)
+    && !isDateCoveredByEnrollmentPeriods(candidate.number, record.date, nextPeriods)).length;
+  if (newlyUncovered > 0 && !window.confirm(`この変更により、${newlyUncovered}件の過去記録が在籍期間外となり、提出人数・集計の対象から外れます。記録自体は削除されません。変更しますか？`)) {
+    inputElement.value = original[inputElement.getAttribute("aria-label").includes("開始日") ? "startDate" : "endDate"] || "";
+    return;
+  }
+  draftEnrollmentPeriods[originalIndex] = candidate;
+  persistManagerChanges();
+  showToast(`${candidate.number}番の在籍期間を更新しました。`);
+}
+
+function addEnrollmentPeriodFromSettings() {
+  const number = Number(enrollmentPeriodNumberInput?.value);
+  const startDate = enrollmentPeriodStartDateInput?.value || "";
+  const endDate = enrollmentPeriodEndDateInput?.value || "";
+  if (!Number.isInteger(number) || number < 1 || number > MAX_CLASS_SIZE) {
+    showToast("出席番号を選択してください。");
+    return;
+  }
+  if (!isValidDateKey(startDate)) {
+    showToast("在籍開始日を入力してください。");
+    enrollmentPeriodStartDateInput?.focus();
+    return;
+  }
+  if (endDate && !isValidDateKey(endDate)) {
+    showToast("在籍終了日を正しく入力してください。空欄は現在も在籍中として登録します。");
+    enrollmentPeriodEndDateInput?.focus();
+    return;
+  }
+  if (endDate && endDate < startDate) {
+    showToast("在籍終了日は在籍開始日以降にしてください。");
+    enrollmentPeriodEndDateInput?.focus();
+    return;
+  }
+  const candidate = { number, startDate, endDate, legacyStart: false };
+  if (hasEnrollmentPeriodOverlap(draftEnrollmentPeriods, candidate)) {
+    showToast(`${number}番の在籍期間が既存の期間と重なっています。先に既存期間の終了日を設定してください。`);
+    return;
+  }
+  const nextPeriods = [...draftEnrollmentPeriods, candidate];
+  const uncoveredRecords = countUncoveredRecordsForNumber(number, nextPeriods);
+  if (uncoveredRecords > 0 && !window.confirm(`この番号には、今回の在籍期間にも既存の期間にも含まれない記録が${uncoveredRecords}件あります。これらの記録は削除されませんが、提出人数・集計の対象外になります。前の児童の期間がある場合は、続けてその期間も登録してください。続けますか？`)) return;
+  draftEnrollmentPeriods.push(candidate);
+  draftEnrollmentPeriods = normalizeEnrollmentPeriods(draftEnrollmentPeriods);
+  persistManagerChanges();
+  enrollmentPeriodEndDateInput.value = "";
+  showToast(`${number}番の在籍期間を登録しました。過去の提出記録は残ります。`);
+}
+
 function persistManagerChanges() {
   const saved = applyDraftSettings({ allowInvalidClassSize: true });
   if (saved) {
     renderTemplateManagerList(templateManagerList, draftTitleTemplates);
     renderManagerList(tagManagerList, draftTagNames, "tag");
     renderCardColorManagerList();
+    renderEnrollmentPeriodManagerList();
+    updateEnrollmentPeriodNumberOptions();
   }
 }
 
@@ -3650,7 +4413,11 @@ function setRecordDate(dateKey, { userChange = false } = {}) {
   recordDateInput.dataset.dateKey = dateKey;
   recordDateInput.value = `${year}年${month}月${day}日`;
   recordDateInput.setAttribute("aria-label", `記録日：${year}年${month}月${day}日。カレンダーから変更できます。`);
-  if (checkScreen && !checkScreen.classList.contains("hidden") && (userChange || currentCheckTouched)) scheduleCurrentCheckAutoSave();
+  if (checkScreen && !checkScreen.classList.contains("hidden")) {
+    // 記録日が変わると在籍期間の操作可否も変わるため、番号ボタンと人数を更新します。
+    renderButtons();
+    if (userChange || currentCheckTouched) scheduleCurrentCheckAutoSave();
+  }
 }
 
 function openRecordDatePicker() {
@@ -3858,6 +4625,19 @@ document.getElementById("openDataManagementButton").addEventListener("click", op
 document.getElementById("backFromDataButton").addEventListener("click", () => showScreen("home"));
 document.getElementById("exportCsvButton").addEventListener("click", exportRecordsCsv);
 document.getElementById("exportFullBackupButton").addEventListener("click", () => downloadFullBackup());
+if (storageWarningBackupButton) storageWarningBackupButton.addEventListener("click", () => downloadFullBackup());
+deletePreviousSchoolYearRecordsButton.addEventListener("click", () => {
+  const cutoff = getPreviousAcademicYearCutoffKey();
+  deleteRecordsForPeriod("0000-01-01", cutoff, `${formatDateKeyForDisplay(cutoff)}まで`);
+});
+deleteRecordsStartDate.addEventListener("change", updatePeriodDeletePreviews);
+deleteRecordsEndDate.addEventListener("change", updatePeriodDeletePreviews);
+deleteCustomPeriodRecordsButton.addEventListener("click", () => {
+  updatePeriodDeletePreviews();
+  if (deleteCustomPeriodRecordsButton.disabled) return;
+  deleteRecordsForPeriod(deleteRecordsStartDate.value, deleteRecordsEndDate.value,
+    `${formatDateKeyForDisplay(deleteRecordsStartDate.value)}〜${formatDateKeyForDisplay(deleteRecordsEndDate.value)}`);
+});
 csvImportFileInput.addEventListener("change", handleCsvFileSelection);
 csvImportMode.addEventListener("change", renderCsvImportPreview);
 applyCsvImportButton.addEventListener("click", applyCsvImport);
@@ -3905,7 +4685,7 @@ document.getElementById("todayMonthButton").addEventListener("click", jumpCalend
 
 displayModeButton.addEventListener("click", () => {
   const nextMode = !compactMode;
-  const saved = saveSettings({ classSize: defaultClassSize, soundEnabled, soundVolume, compactMode: nextMode, titleTemplates, tagNames, cardColors, statisticsGoals: cloneStatisticsGoals() });
+  const saved = saveSettings({ classSize: defaultClassSize, soundEnabled, soundVolume, compactMode: nextMode, titleTemplates, tagNames, cardColors, statisticsGoals: cloneStatisticsGoals(), enrollmentPeriods: cloneEnrollmentPeriods() });
   compactMode = nextMode;
   applyDisplayMode();
   if (saved) showToast(compactMode ? "コンパクト表示に切り替えました" : "標準表示に切り替えました");
@@ -3944,6 +4724,13 @@ document.getElementById("addTemplateButton").addEventListener("click", () => {
   draftTitleTemplates.push({ title: value, tags: [], cardColor: "" });
   templateAddInput.value = "";
   persistManagerChanges();
+});
+document.getElementById("addEnrollmentPeriodButton").addEventListener("click", addEnrollmentPeriodFromSettings);
+enrollmentPeriodEndDateInput.addEventListener("keydown", (event) => {
+  if (event.key === "Enter") { event.preventDefault(); addEnrollmentPeriodFromSettings(); }
+});
+enrollmentPeriodStartDateInput.addEventListener("keydown", (event) => {
+  if (event.key === "Enter") { event.preventDefault(); addEnrollmentPeriodFromSettings(); }
 });
 document.getElementById("addCardColorButton").addEventListener("click", () => {
   const name = cardColorNameInput.value.trim();
@@ -3989,10 +4776,12 @@ document.getElementById("deleteAllRecordsButton").addEventListener("click", () =
 });
 
 document.getElementById("resetSettingsButton").addEventListener("click", () => {
-  if (!window.confirm("学級人数・音・表示・定型タイトル・タグ・背景色を初期設定に戻しますか？\n保存済みの提出記録は削除されません。記録に設定済みの背景色は維持されます。")) return;
+  if (!window.confirm("学級人数・音・表示・定型タイトル・タグ・背景色の設定を初期設定に戻しますか？\n在籍期間の履歴と保存済みの提出記録は維持されます。記録に設定済みの背景色も維持されます。")) return;
   draftTitleTemplates = cloneTitleTemplates(DEFAULT_TITLE_TEMPLATES);
   draftTagNames = [...DEFAULT_TAGS];
   draftCardColors = cloneCardColors(DEFAULT_CARD_COLORS);
+  // 在籍期間の履歴は過去の記録の集計結果にも関わるため、一般設定の初期化では保持します。
+  draftEnrollmentPeriods = cloneEnrollmentPeriods(enrollmentPeriods);
   classSizeInput.value = String(DEFAULT_CLASS_SIZE);
   soundEnabledInput.checked = DEFAULT_SOUND_ENABLED;
   soundVolumeInput.value = String(DEFAULT_SOUND_VOLUME);
@@ -4002,7 +4791,7 @@ document.getElementById("resetSettingsButton").addEventListener("click", () => {
   if (settingsReturnScreen === "check" && !currentRecordId && oldDefaultSize !== defaultClassSize) scheduleCurrentCheckAutoSave();
   updateSoundControls();
   applyDisplayMode();
-  showToast("設定だけを初期状態に戻しました。記録は残っています。");
+  showToast("設定を初期状態に戻しました。在籍期間の履歴と記録は残っています。");
 });
 
 previewSoundButton.addEventListener("click", async () => {
@@ -4076,6 +4865,8 @@ renderStatistics();
 showRecentRecords();
 setRecordDate(getTodayDateKey());
 renderCalendar();
+refreshStorageUsageDisplay();
+updatePeriodDeletePreviews();
 setVoiceStatus("音声入力を開始できます。");
 setVoiceRecognition("認識結果：まだありません");
 if (autoSaveNote) autoSaveNote.textContent = "未変更です。";
