@@ -1143,9 +1143,19 @@ dialog::backdrop { background: rgba(15, 23, 42, 0.42); backdrop-filter: blur(2px
   display: flex;
   gap: 5px;
   padding: 4px;
-  border: 1px solid #dce3ed;
+  border: 1px solid #cbd8e8;
   border-radius: 12px;
   background: #eaf0f7;
+  transition: background-color .18s ease, border-color .18s ease;
+}
+/* 個人別と全体集計で、選択中のタブとタブ列の背景色を切り替えます。 */
+.stats-mode-tabs[data-active-mode="personal"] {
+  background: #e8f0fa;
+  border-color: #c8d9ef;
+}
+.stats-mode-tabs[data-active-mode="class"] {
+  background: #e9f3ed;
+  border-color: #c9dfd1;
 }
 .stats-mode-button {
   min-height: 38px;
@@ -1158,11 +1168,21 @@ dialog::backdrop { background: rgba(15, 23, 42, 0.42); backdrop-filter: blur(2px
   font-size: .82rem;
   font-weight: 800;
   cursor: pointer;
+  transition: background-color .18s ease, color .18s ease, box-shadow .18s ease;
 }
-.stats-mode-button.is-active {
-  background: #fff;
-  color: #24518e;
-  box-shadow: 0 1px 4px rgba(31,41,55,.13);
+.stats-mode-tabs[data-active-mode="personal"] #personalStatsTab.is-active {
+  background: #376da9;
+  color: #fff;
+  box-shadow: 0 1px 4px rgba(37,81,135,.24);
+}
+.stats-mode-tabs[data-active-mode="class"] #classStatsTab.is-active {
+  background: #438267;
+  color: #fff;
+  box-shadow: 0 1px 4px rgba(43,103,76,.22);
+}
+.stats-mode-button:not(.is-active):hover {
+  background: rgba(255,255,255,.62);
+  color: #344054;
 }
 .stats-filter-card { flex: 0 0 auto; padding: 13px 15px; }
 .stats-controls { display: grid; grid-template-columns: minmax(160px, .7fr) minmax(220px, 1.3fr); gap: 12px; align-items: end; }
@@ -1210,6 +1230,8 @@ dialog::backdrop { background: rgba(15, 23, 42, 0.42); backdrop-filter: blur(2px
 }
 .stats-table-card { min-height: auto; flex: 0 0 auto; padding: 13px 15px; }
 .stats-table-card .section-heading { margin-bottom: 9px; }
+.stats-personal-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 7px 12px; }
+.stats-pagination { margin-left: auto; flex-wrap: wrap; }
 .stats-table-container { min-width: 0; flex: 0 0 auto; }
 .stats-table-scroll { width: 100%; overflow-x: auto; }
 .stats-table { width: 100%; min-width: 650px; border-collapse: separate; border-spacing: 0; font-size: .78rem; font-variant-numeric: tabular-nums; }
@@ -1867,3 +1889,236 @@ dialog::backdrop { background: rgba(15, 23, 42, 0.42); backdrop-filter: blur(2px
     gap: 8px;
   }
 }
+
+/* 画面調整試作：新規作成をタイトル横へ、一覧・検索をヘッダー操作列へ */
+.home-topbar .brand-copy { min-width: 0; }
+.home-topbar .brand-title-row { min-width: 0; display: flex; align-items: center; gap: 9px; }
+.home-topbar .brand-title-row h1 { white-space: nowrap; }
+.home-topbar .brand-title-row .new-record-top-button {
+  min-height: 34px;
+  padding: 6px 10px;
+  gap: 4px;
+  border-radius: 9px;
+  font-size: .74rem;
+}
+.home-header-actions .records-open-button { min-height: 40px; padding: 8px 12px; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.home-header-actions .records-open-button > span:first-child { font-size: 1.05rem; line-height: 1; }
+
+/* 集計期間：定型期間を左、コンパクトな日付指定を右に配置 */
+.stats-period-filter { gap: 6px; }
+.stats-period-heading { gap: 4px 9px; align-items: baseline; }
+.stats-period-heading > strong { flex: 0 0 auto; }
+.stats-period-heading .stats-goal-note-inline {
+  min-width: 0;
+  color: var(--muted);
+  font-size: .63rem;
+  line-height: 1.35;
+}
+.stats-period-heading .input-note { margin: 0; font-size: .62rem; }
+.stats-period-heading .input-note.is-error { color: #b42318; font-weight: 750; }
+.stats-period-controls-row {
+  min-width: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+.stats-period-presets { min-width: 0; flex: 1 1 auto; gap: 4px; }
+.stats-period-button { min-height: 28px; padding: 4px 7px; font-size: .63rem; }
+.stats-period-dates {
+  flex: 0 0 auto;
+  max-width: none;
+  grid-template-columns: minmax(118px, 142px) 10px minmax(118px, 142px);
+  gap: 5px;
+}
+.stats-period-dates .records-filter-field .field-label { margin-bottom: 2px; font-size: .61rem; line-height: 1.1; }
+.stats-period-dates .records-search-input { min-height: 31px; height: 31px; padding: 4px 6px; font-size: .68rem; }
+.stats-period-separator { padding-bottom: 7px; font-size: .72rem; }
+
+/* タグ見出しに検索方法と集計上の補足をまとめ、下部の説明行をなくします。 */
+.stats-tag-filter { margin-top: 8px; padding-top: 8px; }
+.stats-tag-filter .records-tag-filter-heading { margin-bottom: 5px; gap: 4px 8px; }
+.stats-tag-filter .records-tag-filter-heading strong { font-size: .74rem; }
+.stats-tag-filter .records-tag-filter-heading .input-note { font-size: .62rem; }
+.stats-tag-method-note { min-width: 0; color: var(--muted); font-size: .60rem; line-height: 1.3; }
+.stats-tag-filter .tag-match-toggle { margin-left: auto; }
+
+@media (max-width: 760px) {
+  .home-topbar { align-items: flex-start; }
+  .home-header-actions { flex-wrap: wrap; justify-content: flex-end; }
+  .stats-period-controls-row { flex-wrap: wrap; }
+  .stats-period-presets { flex: 1 1 100%; }
+  .stats-period-dates { margin-left: auto; }
+  .stats-tag-method-note { flex-basis: auto; }
+}
+@media (max-width: 520px) {
+  .home-topbar { flex-wrap: wrap; gap: 7px; }
+  .home-topbar .brand { flex: 1 1 auto; }
+  .home-topbar .brand-title-row { gap: 6px; }
+  .home-topbar .brand-title-row h1 { font-size: 1.08rem; }
+  .home-topbar .brand-title-row .new-record-top-button { width: 34px; min-width: 34px; min-height: 34px; padding: 6px; }
+  .home-topbar .brand-title-row .new-record-top-button > span:last-child { display: none; }
+  .home-header-actions { flex: 1 1 100%; width: 100%; justify-content: flex-end; }
+  .home-header-actions .records-open-button { width: 36px; min-width: 36px; min-height: 36px; padding: 7px; justify-content: center; }
+  .home-header-actions .records-open-button > span:last-child { display: none; }
+  .home-header-actions .records-open-button > span:first-child { margin: 0; }
+  .stats-period-dates { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); width: min(100%, 300px); gap: 6px; }
+  .stats-period-separator { display: none; }
+  .stats-period-dates .records-search-input { font-size: .64rem; }
+  .stats-tag-filter .records-tag-filter-heading { align-items: center; }
+  .stats-tag-method-note { flex-basis: 100%; order: 3; }
+  .stats-tag-filter .tag-match-toggle { margin-left: auto; }
+}
+
+
+/* 今回の微調整：ホーム操作ボタンの文字サイズ統一と期間指定ラベル */
+.home-topbar .brand-title-row .new-record-top-button > span:last-child,
+.home-header-actions .records-open-button > span:last-child,
+.home-header-actions .stats-open-button > span:last-child,
+.home-header-actions .data-management-open-button > span:last-child {
+  font-size: .76rem !important;
+  line-height: 1.15;
+}
+
+/* 「期間指定」を開始日入力欄の左側へ配置 */
+.stats-period-dates {
+  display: flex;
+  align-items: flex-end;
+  gap: 5px;
+  width: auto;
+}
+.stats-period-start-group {
+  min-width: 0;
+  flex: 0 1 auto;
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+}
+.stats-period-custom-label {
+  flex: 0 0 auto;
+  padding-bottom: 8px;
+  color: #526174;
+  font-size: .65rem;
+  font-weight: 700;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+.stats-period-start-group .records-filter-field {
+  flex: 1 1 142px;
+  min-width: 118px;
+}
+.stats-period-dates > .records-filter-field {
+  flex: 0 1 142px;
+  min-width: 118px;
+}
+
+@media (max-width: 520px) {
+  .stats-period-dates {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    width: min(100%, 380px);
+    gap: 6px;
+  }
+  .stats-period-start-group {
+    flex: 1 1 170px;
+  }
+  .stats-period-dates > .records-filter-field {
+    flex: 1 1 118px;
+  }
+}
+
+
+/* 第5段階追加：保存容量表示・80%バックアップ案内・期間削除 */
+.data-heading { min-width: 0; }
+.data-heading-title-row { min-width: 0; display: flex; align-items: center; flex-wrap: wrap; column-gap: 12px; row-gap: 4px; }
+.data-heading-title-row h1 { margin: 0; }
+.data-storage-inline { display: inline-flex; align-items: center; gap: 6px; min-width: 0; padding: 4px 9px; border: 1px solid #dce5ef; border-radius: 999px; background: #f7f9fc; color: #475467; font-size: .68rem; white-space: nowrap; }
+.data-storage-label { color: #667085; font-weight: 700; }
+.data-storage-inline strong { color: #344054; font-size: .69rem; font-variant-numeric: tabular-nums; }
+.data-storage-percent { color: #28745f; font-weight: 800; font-variant-numeric: tabular-nums; }
+.data-storage-percent.is-warning { color: #a56a16; }
+.data-storage-percent.is-danger { color: #b42318; }
+.data-storage-warning { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 3px 10px; padding: 10px 13px; border: 1px solid #efd49a; border-radius: 12px; background: #fff8e8; color: #745016; }
+.data-storage-warning-copy { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.data-storage-warning-copy strong { font-size: .76rem; }
+.data-storage-warning-copy span { font-size: .68rem; line-height: 1.4; }
+.data-storage-backup-button { min-height: 34px; flex: 0 0 auto; padding: 6px 11px; background: #9a6a1b; border-color: #9a6a1b; font-size: .7rem; }
+.data-period-delete-card { grid-column: 1 / -1; }
+.data-delete-icon { background: #fff0f0; color: #b54747; }
+.period-delete-layout { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 12px; }
+.period-delete-option { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 7px; padding: 12px; border: 1px solid #e7ebf2; border-radius: 12px; background: #fbfcfe; }
+.period-delete-option > strong { color: #344054; font-size: .82rem; }
+.period-delete-option > p { margin: 0; color: var(--muted); font-size: .7rem; line-height: 1.45; }
+.period-delete-preview { min-height: 1.35em; color: #475467; font-size: .72rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.period-delete-date-grid { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.period-delete-date-field { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.period-delete-date-field > span { color: #667085; font-size: .68rem; font-weight: 700; }
+.period-delete-date-field input { width: 100%; min-width: 0; padding: 7px 8px; font-size: .72rem; }
+.period-delete-option .data-action-button { margin-top: auto; }
+.period-delete-option .data-action-button:disabled { opacity: .4; cursor: not-allowed; }
+@media (max-width: 760px) {
+  .data-storage-warning { align-items: flex-start; flex-direction: column; }
+  .data-storage-backup-button { align-self: flex-start; }
+  .period-delete-layout { grid-template-columns: minmax(0, 1fr); }
+  .data-period-delete-card { grid-column: auto; }
+}
+@media (max-width: 520px) {
+  .data-heading-title-row { column-gap: 7px; }
+  .data-storage-inline { padding: 3px 7px; font-size: .61rem; gap: 4px; }
+  .data-storage-inline strong { font-size: .62rem; }
+  .period-delete-date-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+.data-storage-meter { width: 52px; height: 6px; flex: 0 0 auto; overflow: hidden; border-radius: 999px; background: #e5eaf0; }
+.data-storage-meter > span { display: block; width: 0; height: 100%; border-radius: inherit; background: #269b78; transition: width .2s ease, background-color .2s ease; }
+.data-storage-percent.is-warning ~ .data-storage-meter > span { background: #d69a35; }
+.data-storage-percent.is-danger ~ .data-storage-meter > span { background: #c74646; }
+@media (max-width: 520px) { .data-storage-meter { width: 38px; } }
+
+
+/* 出席番号ごとの在籍期間管理と、在籍期間外の番号表示 */
+.enrollment-period-add-row {
+  display: grid;
+  grid-template-columns: minmax(72px, .55fr) minmax(130px, 1fr) minmax(130px, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+  margin: 8px 0 10px;
+}
+.enrollment-period-add-field { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.enrollment-period-add-field > span { color: #667085; font-size: .68rem; font-weight: 700; }
+.enrollment-period-add-field .manager-input { width: 100%; }
+.enrollment-period-add-row .small-primary-button { min-height: 34px; white-space: nowrap; }
+.enrollment-period-manager-list { gap: 6px; }
+.enrollment-period-row { flex-wrap: wrap; gap: 8px; }
+.enrollment-period-name { flex: 0 0 42px; }
+.enrollment-period-date-label { display: inline-flex; align-items: center; gap: 6px; color: #667085; font-size: .67rem; font-weight: 700; }
+.enrollment-period-date-input { width: 138px; min-width: 0; padding: 5px 6px; border: 1px solid #cfd6e1; border-radius: 7px; background: #fff; color: #344054; font-size: .7rem; }
+.enrollment-period-legacy-start { color: #475467; font-weight: 700; padding: 5px 6px; }
+.enrollment-period-note { margin-top: 8px; }
+.number-button.is-transferred,
+.number-button.is-transferred:disabled,
+.number-button.is-transferred:hover,
+.number-button.is-transferred:active {
+  background: #555F6D !important;
+  border-color: #414A56 !important;
+  color: #F4F6F8 !important;
+  filter: none !important;
+  opacity: 1 !important;
+  box-shadow: inset 0 1px 2px rgba(0,0,0,.20) !important;
+  cursor: not-allowed !important;
+}
+.number-button.is-transferred { pointer-events: none; }
+@media (max-width: 760px) {
+  .enrollment-period-add-row { grid-template-columns: minmax(0, .5fr) minmax(0, 1fr); }
+  .enrollment-period-add-row .small-primary-button { grid-column: 1 / -1; }
+}
+@media (max-width: 520px) {
+  .enrollment-period-add-row { grid-template-columns: minmax(0, .6fr) minmax(0, 1fr); }
+  .enrollment-period-date-label { margin-left: 0; }
+  .enrollment-period-date-input { width: 128px; }
+}
+
+/* 在籍期間外の番号は未提出番号と区別して表示 */
+.quick-edit-number-row.is-transfer-row { padding-top: 2px; border-top: 1px dashed #d5dbe4; }
+.quick-edit-caption.is-transfer-caption { flex-basis: 42px; color: #59616d; }
