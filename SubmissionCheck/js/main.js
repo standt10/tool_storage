@@ -6,6 +6,9 @@
 const STORAGE_KEY = "submissionCheckerSettings_v1";
 const RECORDS_STORAGE_KEY = "submissionCheckerRecords_v1";
 const QUICK_EDIT_MODES_STORAGE_KEY = "submissionCheckerQuickEditModes_v1";
+const ABSENCE_LONG_PRESS_MS = 650;
+const VALID_SUBMISSION_STATUSES = ["○", "△", "×"];
+const VALID_RECORD_STATUSES = ["○", "△", "×", "欠"];
 const DEFAULT_CLASS_SIZE = 25;
 const MIN_CLASS_SIZE = 1;
 const MAX_CLASS_SIZE = 45;
@@ -43,6 +46,7 @@ const submittedCount = document.getElementById("submittedCount");
 const completeCount = document.getElementById("completeCount");
 const otherCount = document.getElementById("otherCount");
 const notSubmittedCount = document.getElementById("notSubmittedCount");
+const absentCount = document.getElementById("absentCount");
 const progressFill = document.getElementById("progressFill");
 const progressTrack = progressFill.parentElement;
 const appRoot = document.getElementById("appRoot");
@@ -225,7 +229,10 @@ let pendingJsonRestore = null;
 let calendarYear = new Date().getFullYear();
 let calendarMonth = new Date().getMonth();
 let statuses = Array(classSize + 1).fill("×");
+let absencePreviousStatuses = Array(classSize + 1).fill("");
 const clickStartStatuses = new Map();
+const longPressStates = new WeakMap();
+const longPressSuppressClickUntil = new WeakMap();
 let toastTimer = null;
 let soundContext = null;
 
@@ -512,16 +519,18 @@ function isStudentEligibleForRecord(record, number) {
 function getEligibleClassSize(record) {
   let count = 0;
   for (let number = 1; number <= record.classSize; number += 1) {
-    if (isStudentEligibleForRecord(record, number)) count += 1;
+    if (!isStudentEligibleForRecord(record, number)) continue;
+    if (record.status[number] === "欠") continue;
+    count += 1;
   }
   return count;
 }
 
 function getRecordStatusCounts(record) {
-  const counts = { "○": 0, "△": 0, "×": 0 };
+  const counts = { "○": 0, "△": 0, "×": 0, "欠": 0 };
   for (let number = 1; number <= record.classSize; number += 1) {
     if (!isStudentEligibleForRecord(record, number)) continue;
-    const status = ["○", "△", "×"].includes(record.status[number]) ? record.status[number] : "×";
+    const status = VALID_RECORD_STATUSES.includes(record.status[number]) ? record.status[number] : "×";
     counts[status] += 1;
   }
   return counts;
@@ -599,9 +608,14 @@ function normalizeStoredRecord(raw) {
   if (!id || !isValidDateKey(date) || !title || !Number.isInteger(size) || size < MIN_CLASS_SIZE || size > MAX_CLASS_SIZE) return null;
 
   const status = {};
+  const absencePreviousStatuses = {};
   for (let number = 1; number <= size; number += 1) {
     const value = raw.status && raw.status[number];
-    status[number] = ["○", "×", "△"].includes(value) ? value : "×";
+    status[number] = VALID_RECORD_STATUSES.includes(value) ? value : "×";
+    if (status[number] === "欠") {
+      const previous = raw.absencePreviousStatuses && raw.absencePreviousStatuses[number];
+      absencePreviousStatuses[number] = VALID_SUBMISSION_STATUSES.includes(previous) ? previous : "×";
+    }
   }
   const tags = Array.isArray(raw.tags)
     ? [...new Set(raw.tags.filter((tag) => typeof tag === "string" && tag.trim()).map((tag) => tag.trim()))]
@@ -614,6 +628,7 @@ function normalizeStoredRecord(raw) {
     classSize: size,
     tags,
     status,
+    absencePreviousStatuses,
     cardColor: normalizeCardColor(raw.cardColor),
     createdAt: typeof raw.createdAt === "string" ? raw.createdAt : "",
     updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : "",
@@ -648,7 +663,7 @@ function persistRecords(nextRecords) {
 // ---------- 第5段階：CSV出力・読み込み・完全バックアップ ----------
 
 const CSV_EXPORT_HEADERS = [
-  "id", "date", "title", "classSize", "tags", "cardColor",
+  "id", "date", "title", "classSize", "tags", "cardColor", "absencePreviousStatuses",
   ...Array.from({ length: MAX_CLASS_SIZE }, (_, index) => `status_${index + 1}`),
   "createdAt", "updatedAt", "pinnedAt"
 ];
@@ -697,6 +712,7 @@ function createRecordsCsv() {
       record.classSize,
       JSON.stringify(record.tags || []),
       record.cardColor || "",
+      JSON.stringify(record.absencePreviousStatuses || {}),
       ...Array.from({ length: MAX_CLASS_SIZE }, (_, index) => record.status?.[index + 1] || ""),
       record.createdAt || "",
       record.updatedAt || "",
@@ -734,7 +750,7 @@ function createFullBackupObject() {
     version: FULL_BACKUP_VERSION,
     exportedAt: new Date().toISOString(),
     settings: getCurrentSettingsSnapshot(),
-    records: records.map((record) => ({ ...record, tags: [...record.tags], status: { ...record.status } }))
+    records: records.map((record) => ({ ...record, tags: [...record.tags], status: { ...record.status }, absencePreviousStatuses: { ...(record.absencePreviousStatuses || {}) } }))
   };
 }
 
@@ -812,7 +828,7 @@ function normalizeImportedRecord(raw) {
   if (!Array.isArray(raw.tags)) return null;
   if (!raw.status || typeof raw.status !== "object" || Array.isArray(raw.status)) return null;
   for (let number = 1; number <= size; number += 1) {
-    if (!["○", "×", "△"].includes(raw.status[number])) return null;
+    if (!VALID_RECORD_STATUSES.includes(raw.status[number])) return null;
   }
   return normalizeStoredRecord({ ...raw, classSize: size });
 }
@@ -863,6 +879,9 @@ function parseCsvImport(text) {
         tags,
         cardColor: columnIndex.cardcolor !== undefined ? cell("cardcolor") : "",
         status,
+        absencePreviousStatuses: columnIndex.absencepreviousstatuses !== undefined
+          ? JSON.parse(cell("absencepreviousstatuses") || "{}")
+          : {},
         createdAt: columnIndex.createdat !== undefined ? cell("createdat") : "",
         updatedAt: columnIndex.updatedat !== undefined ? cell("updatedat") : "",
         pinnedAt: columnIndex.pinnedat !== undefined ? (cell("pinnedat") || null) : null
@@ -1355,8 +1374,14 @@ function currentRecordPayload() {
   const title = recordTitleInput.value.trim() || createDefaultRecordTitle(date, currentRecordId);
 
   const status = {};
+  const savedAbsencePreviousStatuses = {};
   for (let number = 1; number <= classSize; number += 1) {
-    status[number] = ["○", "×", "△"].includes(statuses[number]) ? statuses[number] : "×";
+    status[number] = VALID_RECORD_STATUSES.includes(statuses[number]) ? statuses[number] : "×";
+    if (status[number] === "欠") {
+      savedAbsencePreviousStatuses[number] = VALID_SUBMISSION_STATUSES.includes(absencePreviousStatuses[number])
+        ? absencePreviousStatuses[number]
+        : "×";
+    }
   }
   return {
     date,
@@ -1364,6 +1389,7 @@ function currentRecordPayload() {
     classSize,
     tags: [...new Set(selectedTags.filter((tag) => tagNames.includes(tag)))],
     status,
+    absencePreviousStatuses: savedAbsencePreviousStatuses,
     cardColor: normalizeCardColor(recordCardColorSelect?.value || "")
   };
 }
@@ -1375,6 +1401,7 @@ function recordFingerprint(record) {
     classSize: record.classSize,
     tags: record.tags,
     status: record.status,
+    absencePreviousStatuses: record.absencePreviousStatuses || {},
     cardColor: normalizeCardColor(record.cardColor || "")
   });
 }
@@ -1512,14 +1539,14 @@ function updateHomeRecordViews() {
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     const [, month, day] = selectedCalendarDate.split("-").map(Number);
     recentTitle.textContent = `${month}月${day}日の記録`;
-    recentSubtitle.textContent = `${visibleRecords.length}件表示（すべて）｜シングル：黄⇔灰／ダブル：緑⇔灰`;
+    recentSubtitle.textContent = `${visibleRecords.length}件表示（すべて）｜シングル：黄⇔灰／ダブル：緑⇔灰／長押し（欠席）：濃灰⇔灰`;
     backToRecentButton.classList.remove("hidden");
   } else {
     visibleRecords = [...records]
       .sort((a, b) => b.date.localeCompare(a.date) || b.updatedAt.localeCompare(a.updatedAt))
       .slice(0, 10);
     recentTitle.textContent = "最近の記録";
-    recentSubtitle.textContent = `${Math.min(total, 10)}件表示（最大10件）｜シングル：黄⇔灰／ダブル：緑⇔灰`;
+    recentSubtitle.textContent = `${Math.min(total, 10)}件表示（最大10件）｜シングル：黄⇔灰／ダブル：緑⇔灰／長押し（欠席）：濃灰⇔灰`;
     backToRecentButton.classList.add("hidden");
   }
 
@@ -1557,11 +1584,10 @@ function refreshRenderedQuickEditPanels(scope) {
 
 function commitQuickEditStatus(recordId, number, nextStatus, listKind = "recent") {
   const target = records.find((record) => record.id === recordId);
-  if (!target || !isStudentEligibleForRecord(target, number)) return;
+  if (!target || !isStudentEligibleForRecord(target, number) || target.status[number] === "欠") return;
   if (target.status[number] === nextStatus) return;
 
   // 更新日時は更新しますが、現在表示中のカードはDOM上の位置を保ちます。
-  // 画面を離れて戻ったときに、最近順・検索順が新しい更新日時を反映します。
   const now = new Date().toISOString();
   const nextRecords = records.map((record) => {
     if (record.id !== recordId) return record;
@@ -1576,8 +1602,41 @@ function commitQuickEditStatus(recordId, number, nextStatus, listKind = "recent"
   records = nextRecords;
   recordCardHeightCache.clear();
   const visibleKey = getQuickEditRecordNumberKey(recordId, number);
-  // 同じ記録が複数の一覧に表示されていても、変更した番号は全一覧で画面移動まで残します。
   quickEditTemporaryVisible.add(visibleKey);
+  updateRenderedRecordCard(recordId);
+}
+
+function toggleQuickEditAbsence(recordId, number) {
+  const target = records.find((record) => record.id === recordId);
+  if (!target || !isStudentEligibleForRecord(target, number)) return;
+  const key = getQuickEditRecordNumberKey(recordId, number);
+  if (quickEditClickTimers.has(key)) window.clearTimeout(quickEditClickTimers.get(key));
+  quickEditClickTimers.delete(key);
+  quickEditClickStarts.delete(key);
+  quickEditClickListKinds.delete(key);
+  quickEditClickPreviewStatuses.delete(key);
+
+  const currentStatus = VALID_RECORD_STATUSES.includes(target.status[number]) ? target.status[number] : "×";
+  const nextStatus = currentStatus === "欠"
+    ? (VALID_SUBMISSION_STATUSES.includes(target.absencePreviousStatuses?.[number]) ? target.absencePreviousStatuses[number] : "×")
+    : "欠";
+  const nextAbsencePreviousStatuses = { ...(target.absencePreviousStatuses || {}) };
+  if (currentStatus === "欠") delete nextAbsencePreviousStatuses[number];
+  else nextAbsencePreviousStatuses[number] = VALID_SUBMISSION_STATUSES.includes(currentStatus) ? currentStatus : "×";
+
+  const now = new Date().toISOString();
+  const nextRecords = records.map((record) => record.id === recordId
+    ? {
+        ...record,
+        status: { ...record.status, [number]: nextStatus },
+        absencePreviousStatuses: nextAbsencePreviousStatuses,
+        updatedAt: now
+      }
+    : record);
+  if (!persistRecords(nextRecords)) return;
+  records = nextRecords;
+  recordCardHeightCache.clear();
+  quickEditTemporaryVisible.add(key);
   updateRenderedRecordCard(recordId);
 }
 
@@ -1588,7 +1647,7 @@ function updateRenderedRecordCard(recordId) {
     if (item.dataset.recordId !== recordId) return;
     const counts = getRecordStatusCounts(record);
     const meta = item.querySelector(".saved-record-meta");
-    if (meta) meta.textContent = `○ ${counts["○"]}　△ ${counts["△"]}　× ${counts["×"]}`;
+    if (meta) meta.textContent = `○ ${counts["○"]}　△ ${counts["△"]}　× ${counts["×"]}　欠 ${counts["欠"]}`;
     const oldPanel = item.querySelector(".saved-record-quick-edit");
     if (oldPanel) oldPanel.replaceWith(createQuickEditPanel(record, item.dataset.listKind || "recent"));
   });
@@ -1597,11 +1656,11 @@ function updateRenderedRecordCard(recordId) {
 
 function applyQuickEditNumberButtonStatus(button, status, number) {
   if (!button) return;
-  button.classList.remove("status-○", "status-△", "status-×");
+  button.classList.remove("status-○", "status-△", "status-×", "status-欠");
   button.classList.add(statusClass(status));
-  button.setAttribute("aria-label", `${number}番、${statusLabel(status)}。シングルクリックで黄色と灰色を切り替え、ダブルクリックで緑色と灰色を切り替え`);
+  button.setAttribute("aria-label", `${number}番、${statusLabel(status)}。シングルクリックで黄色と灰色、ダブルクリックで緑色と灰色、長押しで欠席と元の状態を切り替え`);
   button.setAttribute("aria-pressed", String(status !== "×"));
-  button.title = `${number}番：シングルクリックで黄色⇔灰色、ダブルクリックで緑⇔灰色`;
+  button.title = `${number}番：シングルクリックで黄色⇔灰色、ダブルクリックで緑⇔灰、長押しで欠席⇔元の状態`;
 }
 
 function handleQuickEditNumberClick(event, recordId, number, listKind = "recent") {
@@ -1611,7 +1670,7 @@ function handleQuickEditNumberClick(event, recordId, number, listKind = "recent"
   const key = getQuickEditRecordNumberKey(recordId, number);
   const clickCount = event.detail;
   const record = records.find((item) => item.id === recordId);
-  if (!record) return;
+  if (!record || record.status[number] === "欠") return;
 
   // 同じ番号を最近の記録とピン留めの両方から続けて押した場合も、1回のダブル操作として扱います。
   if (clickCount >= 2 || quickEditClickTimers.has(key)) {
@@ -1666,17 +1725,19 @@ function createQuickEditPanel(record, listKind = "recent") {
   panel.className = "saved-record-quick-edit";
 
   const pendingNumbers = [];
-  const transferredNumbers = [];
   const displayMode = getQuickEditMode(listKind);
   for (let number = 1; number <= record.classSize; number += 1) {
+    // 在籍期間外の番号は、最近の記録・ピン留め・一覧／検索のクイック編集には表示しません。
+    if (!isStudentEligibleForRecord(record, number)) continue;
+
     const sharedKey = getQuickEditRecordNumberKey(record.id, number);
     const status = quickEditClickPreviewStatuses.get(sharedKey) || record.status[number] || "×";
     const temporarilyVisible = quickEditTemporaryVisible.has(sharedKey) || quickEditClickPreviewStatuses.has(sharedKey);
-    const transferred = !isStudentEligibleForRecord(record, number);
 
-    if (transferred) {
-      // 在籍期間外の児童は未提出欄と分け、暗い表示で示します。提出状況の件数には含めません。
-      transferredNumbers.push({ number, status });
+    // 欠席に変更した番号は専用の「欠」行へ移さず、変更直後だけ元の「未」欄に残します。
+    // 一時表示は最近の記録・ピン留め・一覧／検索で共有され、画面移動時に解除されます。
+    if (status === "欠") {
+      if (temporarilyVisible) pendingNumbers.push({ number, status });
     } else if (status === "×" || (displayMode === "both" && status === "△") || temporarilyVisible) {
       pendingNumbers.push({ number, status });
     }
@@ -1702,22 +1763,15 @@ function createQuickEditPanel(record, listKind = "recent") {
     const numbers = document.createElement("div");
     numbers.className = "quick-edit-number-grid";
     numbersToShow.forEach(({ number, status }) => {
-      const transferred = !isStudentEligibleForRecord(record, number);
       const button = document.createElement("button");
       button.type = "button";
-      button.className = `number-button quick-edit-number ${statusClass(status)}${transferred ? " is-transferred" : ""}`;
+      button.className = `number-button quick-edit-number ${statusClass(status)}`;
       button.textContent = String(number);
       button.dataset.recordId = String(record.id);
       button.dataset.studentNumber = String(number);
-      if (transferred) {
-        button.disabled = true;
-        const unavailableReason = getEnrollmentStatusDescription(number, record.date);
-        button.setAttribute("aria-label", `${number}番、在籍期間外です。操作できません。${unavailableReason}`);
-        button.title = `${number}番：在籍期間外（${unavailableReason || "在籍期間の設定を確認してください"}）`;
-      } else {
-        applyQuickEditNumberButtonStatus(button, status, number);
-        button.addEventListener("click", (event) => handleQuickEditNumberClick(event, record.id, number, listKind));
-      }
+      applyQuickEditNumberButtonStatus(button, status, number);
+      bindAbsenceLongPress(button, () => toggleQuickEditAbsence(record.id, number));
+      button.addEventListener("click", (event) => handleQuickEditNumberClick(event, record.id, number, listKind));
       numbers.appendChild(button);
     });
     row.appendChild(numbers);
@@ -1725,9 +1779,6 @@ function createQuickEditPanel(record, listKind = "recent") {
   };
 
   appendNumberRow({ label: "未", numbersToShow: pendingNumbers });
-  if (transferredNumbers.length) {
-    appendNumberRow({ label: "在籍外", numbersToShow: transferredNumbers, rowClass: "is-transfer-row" });
-  }
   return panel;
 }
 
@@ -1740,7 +1791,7 @@ function fitRecentRecordListToAvailableHeight() {
 
   const prefix = selectedCalendarDate ? "この日の記録" : "最近の記録";
   const limitText = selectedCalendarDate ? "すべて表示" : "最大10件";
-  recentSubtitle.textContent = `${prefix}：${items.length}件（${limitText}）｜シングル：黄⇔灰／ダブル：緑⇔灰`;
+  recentSubtitle.textContent = `${prefix}：${items.length}件（${limitText}）｜シングル：黄⇔灰／ダブル：緑⇔灰／長押し（欠席）：濃灰⇔灰`;
 }
 
 function hideTagsThatDoNotFit(container) {
@@ -1792,7 +1843,7 @@ function createSavedRecordElement(record, listKind = "recent") {
   const counts = getRecordStatusCounts(record);
   const meta = document.createElement("span");
   meta.className = "saved-record-meta";
-  meta.textContent = `○${counts["○"]} △${counts["△"]} ×${counts["×"]}`;
+  meta.textContent = `○${counts["○"]} △${counts["△"]} ×${counts["×"]} 欠${counts["欠"]}`;
   summaryLine.append(title, meta);
   if (record.tags.length) {
     const tags = document.createElement("span");
@@ -2195,7 +2246,7 @@ function renderAllRecords(resetPage = false) {
     recordSearchTitle.value.trim() ? "タイトル" : "",
     recordSearchDate.value ? "日付" : "",
     numberText ? `${numberText}番` : "",
-    numberText && recordSearchStatus.value !== "any" ? ({ "×": "未提出", "○": "期限内", "△": "期限後" }[recordSearchStatus.value] || "提出状況") : "",
+    numberText && recordSearchStatus.value !== "any" ? ({ "×": "未提出", "○": "期限内", "△": "期限後", "欠": "欠席" }[recordSearchStatus.value] || "提出状況") : "",
     selectedSearchTags.size ? `タグ${selectedSearchTags.size}件（${tagSearchMode.toUpperCase()}）` : ""
   ].filter(Boolean);
   const invalidNumber = numberText && (!Number.isInteger(Number(numberText)) || Number(numberText) < MIN_CLASS_SIZE || Number(numberText) > MAX_CLASS_SIZE);
@@ -2240,6 +2291,7 @@ function duplicateRecordById(id) {
   checkReturnScreen = "records";
   classSize = defaultClassSize;
   statuses = Array(classSize + 1).fill("×");
+  absencePreviousStatuses = Array(classSize + 1).fill("");
   clickStartStatuses.clear();
   selectedTags = source.tags.filter((tag) => tagNames.includes(tag));
   setCheckEditorDetailsExpanded(true);
@@ -2298,8 +2350,14 @@ function openSavedRecord(id, returnTo = "home") {
   checkReturnScreen = returnTo;
   classSize = record.classSize;
   statuses = Array(classSize + 1).fill("×");
+  absencePreviousStatuses = Array(classSize + 1).fill("");
   for (let number = 1; number <= classSize; number += 1) {
-    statuses[number] = record.status[number] || "×";
+    statuses[number] = VALID_RECORD_STATUSES.includes(record.status[number]) ? record.status[number] : "×";
+    if (statuses[number] === "欠") {
+      absencePreviousStatuses[number] = VALID_SUBMISSION_STATUSES.includes(record.absencePreviousStatuses?.[number])
+        ? record.absencePreviousStatuses[number]
+        : "×";
+    }
   }
   selectedTags = [...record.tags];
   setCheckEditorDetailsExpanded(false);
@@ -2420,8 +2478,11 @@ function renderButtons() {
       ? `${number}番、在籍期間外です。操作できません。${unavailableReason}`
       : `${number}番、${statusLabel(statuses[number])}`);
     button.setAttribute("aria-pressed", String(statuses[number] !== "×"));
-    if (!isTransferred) button.addEventListener("click", (event) => handleNumberClick(event, number, button));
-    else button.title = `${number}番：在籍期間外（${unavailableReason}）`;
+    button.title = statuses[number] === "欠" ? `${number}番：欠席（長押しで元の状態に戻す）` : `${number}番：長押しで欠席に変更`;
+    if (!isTransferred) {
+      bindAbsenceLongPress(button, () => toggleCurrentAbsence(number, button));
+      button.addEventListener("click", (event) => handleNumberClick(event, number, button));
+    } else button.title = `${number}番：在籍期間外（${unavailableReason}）`;
     numberGrid.appendChild(button);
   }
   updateSummary();
@@ -2430,17 +2491,81 @@ function renderButtons() {
 function statusClass(status) {
   if (status === "○") return "status-○";
   if (status === "△") return "status-△";
+  if (status === "欠") return "status-欠";
   return "status-×";
 }
 
 function statusLabel(status) {
   if (status === "○") return "提出済み";
   if (status === "△") return "期限後提出・その他";
+  if (status === "欠") return "欠席";
   return "未提出";
+}
+
+function bindAbsenceLongPress(button, callback) {
+  if (!button || button.dataset.absenceLongPressBound === "true") return;
+  button.dataset.absenceLongPressBound = "true";
+
+  const cancelPointer = (event) => {
+    const state = longPressStates.get(button);
+    if (!state) return;
+    window.clearTimeout(state.timer);
+    longPressStates.delete(button);
+    if (state.triggered) {
+      longPressSuppressClickUntil.set(button, Date.now() + 800);
+      if (event?.cancelable) event.preventDefault();
+    }
+  };
+
+  button.addEventListener("pointerdown", (event) => {
+    if (!event.isPrimary || (event.pointerType === "mouse" && event.button !== 0)) return;
+    // 前回の長押しでclickが発生しなかった場合も、次の通常タップは妨げない。
+    longPressSuppressClickUntil.delete(button);
+    const previous = longPressStates.get(button);
+    if (previous) window.clearTimeout(previous.timer);
+    const state = { triggered: false, timer: null };
+    state.timer = window.setTimeout(() => {
+      state.triggered = true;
+      callback();
+    }, ABSENCE_LONG_PRESS_MS);
+    longPressStates.set(button, state);
+  });
+  button.addEventListener("pointerup", cancelPointer);
+  button.addEventListener("pointercancel", cancelPointer);
+  button.addEventListener("pointerleave", cancelPointer);
+  button.addEventListener("contextmenu", (event) => event.preventDefault());
+  // 長押し直後にブラウザがclickを発生させても、通常の色変更として扱わない。
+  button.addEventListener("click", (event) => {
+    const until = longPressSuppressClickUntil.get(button);
+    if (!until) return;
+    longPressSuppressClickUntil.delete(button);
+    if (Date.now() <= until) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  }, true);
+}
+
+function toggleCurrentAbsence(number, button) {
+  if (!isStudentEnrolledOnDate(number, recordDateInput.dataset.dateKey || getTodayDateKey())) return;
+  if (statuses[number] === "欠") {
+    statuses[number] = VALID_SUBMISSION_STATUSES.includes(absencePreviousStatuses[number])
+      ? absencePreviousStatuses[number]
+      : "×";
+    absencePreviousStatuses[number] = "";
+  } else {
+    absencePreviousStatuses[number] = VALID_SUBMISSION_STATUSES.includes(statuses[number]) ? statuses[number] : "×";
+    statuses[number] = "欠";
+  }
+  clickStartStatuses.delete(number);
+  updateButton(button, number);
+  updateSummary();
+  scheduleCurrentCheckAutoSave();
 }
 
 function handleNumberClick(event, number, button) {
   if (!isStudentEnrolledOnDate(number, recordDateInput.dataset.dateKey || getTodayDateKey())) return;
+  if (statuses[number] === "欠") return;
   // シングルクリック：灰色⇄黄色。ダブルクリック：灰色⇄緑色。
   const clickCount = event.detail;
   if (clickCount <= 1 || clickCount % 2 === 1) {
@@ -2456,7 +2581,7 @@ function handleNumberClick(event, number, button) {
 }
 
 function updateButton(button, number) {
-  button.classList.remove("status-○", "status-×", "status-△");
+  button.classList.remove("status-○", "status-×", "status-△", "status-欠");
   button.classList.add(statusClass(statuses[number]));
   const isTransferred = !isStudentEnrolledOnDate(number, recordDateInput.dataset.dateKey || getTodayDateKey());
   button.classList.toggle("is-transferred", isTransferred);
@@ -2465,29 +2590,34 @@ function updateButton(button, number) {
     ? `${number}番、在籍期間外です。操作できません。`
     : `${number}番、${statusLabel(statuses[number])}`);
   button.setAttribute("aria-pressed", String(statuses[number] !== "×"));
+  button.title = statuses[number] === "欠" ? `${number}番：欠席（長押しで元の状態に戻す）` : `${number}番：長押しで欠席に変更`;
 }
 
 function updateSummary() {
   let complete = 0;
   let other = 0;
   let notSubmitted = 0;
-  let eligibleCount = 0;
+  let absent = 0;
+  let enrolledCount = 0;
   const currentDate = recordDateInput.dataset.dateKey || getTodayDateKey();
 
   for (let number = 1; number <= classSize; number += 1) {
     if (!isStudentEnrolledOnDate(number, currentDate)) continue;
-    eligibleCount += 1;
-    if (statuses[number] === "○") complete += 1;
+    enrolledCount += 1;
+    if (statuses[number] === "欠") absent += 1;
+    else if (statuses[number] === "○") complete += 1;
     else if (statuses[number] === "△") other += 1;
     else notSubmitted += 1;
   }
 
+  const denominator = enrolledCount - absent;
   const submitted = complete + other;
-  const rate = eligibleCount === 0 ? 0 : (submitted / eligibleCount) * 100;
-  submittedCount.textContent = `提出 ${submitted} / ${eligibleCount}人`;
+  const rate = denominator === 0 ? 0 : (submitted / denominator) * 100;
+  submittedCount.textContent = `提出 ${submitted} / ${denominator}人`;
   completeCount.textContent = `○ ${complete}人`;
   otherCount.textContent = `△ ${other}人`;
   notSubmittedCount.textContent = `× ${notSubmitted}人`;
+  if (absentCount) absentCount.textContent = `欠 ${absent}人`;
   progressFill.style.width = `${rate}%`;
   progressTrack.setAttribute("aria-valuenow", String(Math.round(rate)));
 }
@@ -2650,9 +2780,11 @@ function applyFinalResult(candidates) {
     numberGrid.querySelector(`[data-number="${number}"]`)
   );
   const transferredNumbers = inClassNumbers.filter((number) => !isStudentEnrolledOnDate(number, recordDateInput.dataset.dateKey || getTodayDateKey()));
-  const validNumbers = inClassNumbers.filter((number) => isStudentEnrolledOnDate(number, recordDateInput.dataset.dateKey || getTodayDateKey()));
+  const enrolledNumbers = inClassNumbers.filter((number) => isStudentEnrolledOnDate(number, recordDateInput.dataset.dateKey || getTodayDateKey()));
+  const absentNumbers = enrolledNumbers.filter((number) => statuses[number] === "欠");
+  const validNumbers = enrolledNumbers.filter((number) => statuses[number] !== "欠");
 
-  // すでに黄色の番号は除き、実際に色が変わる番号だけを反映・カウントします。
+  // 欠席中の番号には音声入力を反映せず、在籍中かつ欠席でない番号だけを変更します。
   const changedNumbers = validNumbers.filter((number) => statuses[number] !== "○");
   for (const number of changedNumbers) {
     statuses[number] = "○";
@@ -2667,16 +2799,22 @@ function applyFinalResult(candidates) {
     }
     setVoiceRecognition(`認識結果：「${rawTranscript}」→ ${validNumbers.join("・")}番を確認`);
     if (changedNumbers.length > 0) {
-      setVoiceStatus(`${changedNumbers.join("・")}番の色を変更しました。${transferredNumbers.length ? `在籍期間外の${transferredNumbers.join("・")}番は除外しました。` : "続けて読み上げてください。"}`);
+      const skipped = [
+        ...(transferredNumbers.length ? [`在籍期間外：${transferredNumbers.join("・")}番`] : []),
+        ...(absentNumbers.length ? [`欠席扱い：${absentNumbers.join("・")}番`] : [])
+      ];
+      setVoiceStatus(`${changedNumbers.join("・")}番の色を変更しました。${skipped.length ? `${skipped.join("／")}は変更していません。` : "続けて読み上げてください。"}`);
       playSuccessSounds(changedNumbers.length);
     } else {
-      setVoiceStatus(`${validNumbers.join("・")}番はすでに黄色です。`);
+      setVoiceStatus(`${validNumbers.join("・")}番はすでに黄色です。${absentNumbers.length ? `欠席扱いの${absentNumbers.join("・")}番は変更していません。` : ""}`);
     }
   } else {
     setVoiceRecognition(`認識結果：「${rawTranscript}」→ 対象の番号なし`);
-    setVoiceStatus(transferredNumbers.length
-      ? `在籍期間外の${transferredNumbers.join("・")}番は変更できません。`
-      : "現在の学級人数に含まれない番号でした。");
+    setVoiceStatus(absentNumbers.length
+      ? `欠席扱いの${absentNumbers.join("・")}番は変更していません。${transferredNumbers.length ? `在籍期間外の${transferredNumbers.join("・")}番も対象外です。` : ""}`
+      : (transferredNumbers.length
+        ? `在籍期間外の${transferredNumbers.join("・")}番は変更できません。`
+        : "現在の学級人数に含まれない番号でした。"));
     playFeedbackSound("failure");
   }
 }
@@ -3344,9 +3482,9 @@ function renderStatisticsTable(container, headers, rows, emptyMessage, passingRo
 }
 
 function countStudentStatuses(studentRecords, studentNumber) {
-  const counts = { "○": 0, "△": 0, "×": 0 };
+  const counts = { "○": 0, "△": 0, "×": 0, "欠": 0 };
   for (const record of studentRecords) {
-    const status = ["○", "△", "×"].includes(record.status[studentNumber])
+    const status = VALID_RECORD_STATUSES.includes(record.status[studentNumber])
       ? record.status[studentNumber]
       : "×";
     counts[status] += 1;
@@ -3364,7 +3502,7 @@ function aggregatePersonalStatistics(sourceRecords, options) {
     selectedTags,
     tagMode
   } = options;
-  const totalCounts = { "○": 0, "△": 0, "×": 0 };
+  const totalCounts = { "○": 0, "△": 0, "×": 0, "欠": 0 };
   const grouped = new Map();
   let matchingRecordCount = 0;
 
@@ -3390,17 +3528,18 @@ function aggregatePersonalStatistics(sourceRecords, options) {
     matchingRecordCount += 1;
 
     const rawStatus = record.status && record.status[studentNumber];
-    const status = ["○", "△", "×"].includes(rawStatus) ? rawStatus : "×";
+    const status = VALID_RECORD_STATUSES.includes(rawStatus) ? rawStatus : "×";
     totalCounts[status] += 1;
 
     const title = typeof record.title === "string" ? record.title : "（タイトルなし）";
     let item = grouped.get(title);
     if (!item) {
-      item = { title, count: 0, counts: { "○": 0, "△": 0, "×": 0 } };
+      item = { title, count: 0, eligibleCount: 0, counts: { "○": 0, "△": 0, "×": 0, "欠": 0 } };
       grouped.set(title, item);
     }
     item.count += 1;
     item.counts[status] += 1;
+    if (status !== "欠") item.eligibleCount += 1;
   }
 
   const groups = [...grouped.values()];
@@ -3491,24 +3630,26 @@ function renderPersonalStatisticsPage() {
   const passingRows = [];
   const rows = pageGroups.map((item) => {
     const count = item.count;
-    const deadlineRate = count ? (item.counts["○"] / count) * 100 : 0;
-    const finalRate = count ? ((item.counts["○"] + item.counts["△"]) / count) * 100 : 0;
+    const denominator = item.eligibleCount;
+    const deadlineRate = denominator ? (item.counts["○"] / denominator) * 100 : 0;
+    const finalRate = denominator ? ((item.counts["○"] + item.counts["△"]) / denominator) * 100 : 0;
     const judgedRate = goal.basis === "final" ? finalRate : deadlineRate;
-    passingRows.push(judgedRate >= goal.target);
+    passingRows.push(denominator > 0 && judgedRate >= goal.target);
     return [
       item.title,
       `${count}件`,
       item.counts["○"],
       item.counts["△"],
       item.counts["×"],
-      formatStatisticsRate(item.counts["○"], count),
-      formatStatisticsRate(item.counts["○"] + item.counts["△"], count)
+      item.counts["欠"],
+      formatStatisticsRate(item.counts["○"], denominator),
+      formatStatisticsRate(item.counts["○"] + item.counts["△"], denominator)
     ];
   });
 
   renderStatisticsTable(
     personalStatsTableContainer,
-    ["提出物", "記録数", "○", "△", "×", "期限内", "最終"],
+    ["提出物", "記録数", "○", "△", "×", "欠", "期限内", "最終"],
     rows,
     "この児童が対象となる記録はありません。出席番号やタグの条件を変更してください。",
     passingRows
@@ -3530,17 +3671,18 @@ function renderPersonalStatistics() {
     tagMode: statisticsTagMode
   });
 
-  statisticsRecordCount.textContent = `${aggregate.filteredCount}件を集計対象`;
+  statisticsRecordCount.textContent = `${aggregate.filteredCount}件を確認（欠席 ${aggregate.totalCounts["欠"]}件を除外）`;
   const total = aggregate.total;
   const totalCounts = aggregate.totalCounts;
   const deadlineAverage = formatStatisticsRate(totalCounts["○"], total);
   const finalAverage = formatStatisticsRate(totalCounts["○"] + totalCounts["△"], total);
 
-  if (total) {
+  if (aggregate.filteredCount) {
     renderStatisticsSummary(personalStatsSummary, [
-      makeStatisticsSummaryCard("出席番号", studentChoice.label, `${total}件の記録を集計`),
-      makeStatisticsSummaryCard("期限内提出率", deadlineAverage, `○ ${totalCounts["○"]}回 / ${total}回`),
-      makeStatisticsSummaryCard("最終提出率", finalAverage, `○＋△ ${totalCounts["○"] + totalCounts["△"]}回 / ${total}回`)
+      makeStatisticsSummaryCard("出席番号", studentChoice.label, `${total}件を提出率の対象に使用`),
+      makeStatisticsSummaryCard("期限内提出率", total ? deadlineAverage : "対象なし", `○ ${totalCounts["○"]}回 / ${total}回`),
+      makeStatisticsSummaryCard("最終提出率", total ? finalAverage : "対象なし", `○＋△ ${totalCounts["○"] + totalCounts["△"]}回 / ${total}回`),
+      makeStatisticsSummaryCard("欠席回数", `${totalCounts["欠"]}回`, "提出率の分母から除外")
     ]);
   } else {
     renderStatisticsSummary(personalStatsSummary, []);
@@ -3557,7 +3699,7 @@ function renderClassStatistics(filteredRecords) {
   const matchingRecords = title === "__all__"
     ? filteredRecords
     : filteredRecords.filter((record) => record.title === title);
-  const tableHeaders = ["出席番号", "対象回数", "○", "△", "×", "期限内", "最終"];
+  const tableHeaders = ["出席番号", "対象回数", "○", "△", "×", "欠", "期限内", "最終"];
 
   if (!matchingRecords.length) {
     renderStatisticsSummary(classStatsSummary, []);
@@ -3582,18 +3724,19 @@ function renderClassStatistics(filteredRecords) {
     const studentRecords = matchingRecords.filter((record) => isStudentEnrolledInSelection(record, choice));
     if (!studentRecords.length) continue;
     const counts = countStudentStatuses(studentRecords, choice.number);
-    const denominator = studentRecords.length;
-    const deadlineRate = (counts["○"] / denominator) * 100;
-    const finalRate = ((counts["○"] + counts["△"]) / denominator) * 100;
+    const denominator = counts["○"] + counts["△"] + counts["×"];
+    const deadlineRate = denominator ? (counts["○"] / denominator) * 100 : 0;
+    const finalRate = denominator ? ((counts["○"] + counts["△"]) / denominator) * 100 : 0;
     const judgedRate = goal.basis === "final" ? finalRate : deadlineRate;
-    passingRows.push(judgedRate >= goal.target);
-    studentRates.push({ deadlineRate, finalRate });
+    passingRows.push(denominator > 0 && judgedRate >= goal.target);
+    if (denominator > 0) studentRates.push({ deadlineRate, finalRate });
     rows.push([
       choice.label,
       `${denominator}件`,
       counts["○"],
       counts["△"],
       counts["×"],
+      counts["欠"],
       formatStatisticsRate(counts["○"], denominator),
       formatStatisticsRate(counts["○"] + counts["△"], denominator)
     ]);
@@ -3609,8 +3752,8 @@ function renderClassStatistics(filteredRecords) {
 
   renderStatisticsSummary(classStatsSummary, [
     makeStatisticsSummaryCard(title === "__all__" ? "集計対象" : "集計する提出物", title === "__all__" ? "すべて" : title, `${matchingRecords.length}件の記録`),
-    makeStatisticsSummaryCard("期限内提出率・学級平均", formatAverage(averageDeadline), `${studentRates.length}人の児童別提出率の平均`),
-    makeStatisticsSummaryCard("最終提出率・学級平均", formatAverage(averageFinal), "○と△を提出済みとして計算")
+    makeStatisticsSummaryCard("期限内提出率・学級平均", studentRates.length ? formatAverage(averageDeadline) : "対象なし", `${studentRates.length}人の児童別提出率の平均`),
+    makeStatisticsSummaryCard("最終提出率・学級平均", studentRates.length ? formatAverage(averageFinal) : "対象なし", "欠席は分母から除外して計算")
   ]);
   renderStatisticsTable(
     classStatsTableContainer,
@@ -3705,6 +3848,7 @@ function openNewCheck() {
   currentCheckTouched = false;
   classSize = defaultClassSize;
   statuses = Array(classSize + 1).fill("×");
+  absencePreviousStatuses = Array(classSize + 1).fill("");
   clickStartStatuses.clear();
   selectedTags = [];
   setCheckEditorDetailsExpanded(true);
@@ -3790,6 +3934,7 @@ function applyDraftSettings({ notify = false, allowInvalidClassSize = false } = 
   if (sizeChanged && activeCheck && !currentRecordId) {
     classSize = defaultClassSize;
     statuses = Array(classSize + 1).fill("×");
+    absencePreviousStatuses = Array(classSize + 1).fill("");
     clickStartStatuses.clear();
     renderButtons();
     scheduleCurrentCheckAutoSave();
@@ -4765,6 +4910,7 @@ document.getElementById("deleteAllRecordsButton").addEventListener("click", () =
     recordTitleInput.value = "";
     selectedTags = [];
     statuses = Array(classSize + 1).fill("×");
+    absencePreviousStatuses = Array(classSize + 1).fill("");
     setRecordDate(getTodayDateKey());
     renderButtons();
     renderRecordTagChoices();
