@@ -906,6 +906,7 @@ dialog::backdrop { background: rgba(15, 23, 42, 0.42); backdrop-filter: blur(2px
 .status-word-yellow { background: var(--yellow); color: #4b3b00; }
 .status-word-gray { background: var(--gray); color: #344054; }
 .status-word-green { background: var(--green); color: #17452a; }
+.status-word-absence { background: #7A8492; color: #FFFFFF; }
 .help-separator { white-space: pre; }
 .save-info { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 2px 9px; text-align: right; }
 .save-policy { color: var(--muted); font-size: .65rem; line-height: 1.4; }
@@ -1403,12 +1404,12 @@ dialog::backdrop { background: rgba(15, 23, 42, 0.42); backdrop-filter: blur(2px
   cursor: pointer;
   transition: filter .12s ease, opacity .12s ease, box-shadow .12s ease;
 }
-/* 「灰色と緑色」は、灰色と緑色を斜めに二分した背景で表します。 */
+/* 「×と△」は、灰色と緑色を斜めに二分した背景で表します。 */
 .quick-edit-mode-button[data-quick-edit-mode="both"] {
   background: linear-gradient(135deg, #d9dee6 0%, #d9dee6 49%, #a8d7b4 51%, #a8d7b4 100%);
   color: #243447;
 }
-/* 「灰色のみ」は灰色一色の背景にします。 */
+/* 「×のみ」は灰色一色の背景にします。 */
 .quick-edit-mode-button[data-quick-edit-mode="gray"] {
   background: #d9dee6;
   color: #263241;
@@ -2100,9 +2101,9 @@ dialog::backdrop { background: rgba(15, 23, 42, 0.42); backdrop-filter: blur(2px
 .number-button.is-transferred:disabled,
 .number-button.is-transferred:hover,
 .number-button.is-transferred:active {
-  background: #555F6D !important;
-  border-color: #414A56 !important;
-  color: #F4F6F8 !important;
+  background: #757575 !important;
+  border-color: #555555 !important;
+  color: #000000 !important;
   filter: none !important;
   opacity: 1 !important;
   box-shadow: inset 0 1px 2px rgba(0,0,0,.20) !important;
@@ -2119,6 +2120,123 @@ dialog::backdrop { background: rgba(15, 23, 42, 0.42); backdrop-filter: blur(2px
   .enrollment-period-date-input { width: 128px; }
 }
 
-/* 在籍期間外の番号は未提出番号と区別して表示 */
-.quick-edit-number-row.is-transfer-row { padding-top: 2px; border-top: 1px dashed #d5dbe4; }
-.quick-edit-caption.is-transfer-caption { flex-basis: 42px; color: #59616d; }
+/* 欠席状態：転出・在籍期間外より少し明るい濃い灰色で区別 */
+.number-button.status-欠 {
+  background: #7A8492;
+  color: #FFFFFF;
+  border-color: #697381;
+}
+.summary-chip.chip-absent {
+  background: #E1E4E9;
+  color: #4C5563;
+}
+.swatch-absence { background: #7A8492; }
+.number-button { touch-action: manipulation; }
+.quick-edit-number-row.is-absence-row .quick-edit-caption {
+  color: #4C5563;
+  font-weight: 900;
+}
+
+/* 新規作成ボタンを右側のヘッダー操作ボタンと同じ高さ・縦位置にそろえる */
+.home-topbar .brand-title-row .new-record-top-button {
+  position: relative;
+  top: 11px; /* 前回より3px下げ、右側の操作ボタンとの視覚的な中心位置を微調整 */
+  min-height: 40px;
+  height: 40px;
+  padding: 8px 12px;
+  align-self: center;
+  border-radius: 10px;
+  font-size: .76rem;
+  line-height: 1.15;
+}
+@media (max-width: 760px) {
+  /* 狭い画面では右側の操作列が下段に移るため、タイトル行内の位置に戻す */
+  .home-topbar .brand-title-row .new-record-top-button { top: 0; }
+}
+@media (max-width: 520px) {
+  .home-topbar .brand-title-row .new-record-top-button {
+    width: 36px;
+    min-width: 36px;
+    height: 36px;
+    min-height: 36px;
+    padding: 7px;
+  }
+}
+
+/* 在籍期間外は欠席より暗い灰色にし、数字は黒で表示する */
+.number-button.status-欠.is-transferred {
+  background: #757575 !important;
+  color: #000000 !important;
+  border-color: #555555 !important;
+}
+
+
+/* 新規作成をタイトル＋サブタイトルの高さに合わせた主ボタンにする */
+.home-topbar .brand {
+  align-items: stretch;
+}
+.home-topbar .brand-mark {
+  align-self: center;
+}
+.home-topbar .brand-copy {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.home-topbar .brand-title-row {
+  min-height: 0;
+  display: flex;
+  align-items: center;
+}
+.home-topbar .brand-title-row h1 {
+  margin: 0;
+}
+.home-topbar .new-record-top-button {
+  position: static;
+  top: auto;
+  align-self: stretch;
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 0;
+  height: auto;
+  min-height: 0;
+  aspect-ratio: 2.4 / 1;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border-radius: 11px;
+  font-size: clamp(.80rem, 1.0vw, .94rem);
+  line-height: 1.15;
+}
+.home-topbar .new-record-top-button > span:first-child {
+  font-size: 1.35em;
+  line-height: 1;
+}
+@media (max-width: 520px) {
+  .home-topbar .brand {
+    align-items: center;
+  }
+  .home-topbar .brand-copy {
+    align-self: center;
+    display: block;
+  }
+  .home-topbar .new-record-top-button {
+    align-self: center;
+    width: 36px;
+    min-width: 36px;
+    height: 36px;
+    min-height: 36px;
+    aspect-ratio: auto;
+    padding: 7px;
+    gap: 0;
+  }
+  .home-topbar .new-record-top-button > span:last-child {
+    display: none;
+  }
+  .home-topbar .new-record-top-button > span:first-child {
+    font-size: 1.2rem;
+  }
+}
