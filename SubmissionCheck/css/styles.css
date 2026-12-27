@@ -2240,3 +2240,142 @@ dialog::backdrop { background: rgba(15, 23, 42, 0.42); backdrop-filter: blur(2px
     font-size: 1.2rem;
   }
 }
+
+/* iPhone / iOS Safari: use the document as the primary vertical scroller.
+   The desktop/tablet layout keeps its existing independent scroll areas. */
+@supports (-webkit-touch-callout: none) {
+  @media (max-width: 760px) and (hover: none) and (pointer: coarse) {
+    html,
+    body {
+      width: 100%;
+      height: auto;
+      min-height: 100%;
+      overflow-x: hidden;
+      overflow-y: auto;
+      touch-action: pan-y;
+    }
+
+    body {
+      min-height: 100vh;
+      min-height: 100dvh;
+      overflow-y: auto;
+    }
+
+    .app {
+      height: auto;
+      min-height: 100vh;
+      min-height: 100dvh;
+      overflow: visible;
+      padding-bottom: max(12px, env(safe-area-inset-bottom));
+    }
+
+    .screen:not(.hidden) {
+      flex: 0 0 auto;
+      height: auto;
+      min-height: 100vh;
+      min-height: 100dvh;
+      overflow: visible !important;
+      touch-action: pan-y;
+    }
+
+    /* トップ画面：最近の記録・ピン留めも画面全体の1本指スクロールに統合 */
+    .home-screen,
+    .home-layout,
+    .home-left,
+    .home-right,
+    .recent-card,
+    .pinned-card {
+      height: auto;
+      max-height: none;
+      overflow: visible !important;
+    }
+
+    .home-layout {
+      flex: 0 0 auto;
+    }
+
+    .recent-list,
+    .pinned-list {
+      height: auto;
+      max-height: none;
+      flex: 0 0 auto;
+      overflow: visible !important;
+    }
+
+    /* チェック画面 */
+    .check-screen,
+    .check-screen .panel {
+      overflow: visible !important;
+    }
+
+    .check-screen .panel {
+      flex: 0 0 auto;
+    }
+
+    /* 一覧・検索：ページ自体は文書スクロール、一覧枠は操作しやすい1本指スクロール */
+    .records-screen {
+      overflow: visible !important;
+    }
+
+    .all-records-card {
+      min-height: 0;
+      max-height: none;
+      flex: 0 0 auto;
+      overflow: visible;
+    }
+
+    .all-records-list {
+      height: min(56vh, 520px);
+      min-height: 220px;
+      max-height: min(56vh, 520px);
+      flex: 0 0 auto;
+      overflow-x: hidden;
+      overflow-y: auto;
+      touch-action: pan-y;
+      overscroll-behavior-y: contain;
+    }
+
+    /* 設定・データ管理：カード内スクロールをやめてページ全体をスクロール */
+    .settings-screen,
+    .settings-form,
+    .settings-layout,
+    .settings-card,
+    .data-screen,
+    .data-management-grid {
+      height: auto;
+      max-height: none;
+      overflow: visible !important;
+    }
+
+    .settings-form,
+    .settings-layout,
+    .data-management-grid {
+      flex: 0 0 auto;
+    }
+
+    /* 集計画面：縦方向はページ全体、表の横方向スクロールは維持 */
+    .statistics-screen {
+      height: auto;
+      max-height: none;
+      overflow: visible !important;
+    }
+
+    .stats-table-scroll {
+      overflow-x: auto;
+      overflow-y: visible;
+      touch-action: pan-x pan-y;
+    }
+
+    /* iOSでは1本指の縦パンを明示し、タップ専用要素は従来の操作を維持 */
+    .home-screen,
+    .check-screen,
+    .records-screen,
+    .settings-screen,
+    .data-screen,
+    .statistics-screen,
+    .settings-layout,
+    .data-management-grid {
+      touch-action: pan-y;
+    }
+  }
+}
