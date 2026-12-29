@@ -2201,7 +2201,7 @@ dialog::backdrop { background: rgba(15, 23, 42, 0.42); backdrop-filter: blur(2px
   min-width: 0;
   height: auto;
   min-height: 0;
-  aspect-ratio: 2.4 / 1;
+  aspect-ratio: auto;
   padding: 0 10px;
   display: inline-flex;
   align-items: center;
@@ -2377,5 +2377,460 @@ dialog::backdrop { background: rgba(15, 23, 42, 0.42); backdrop-filter: blur(2px
     .data-management-grid {
       touch-action: pan-y;
     }
+  }
+}
+
+
+/* トップ画面：提出率集計ボタンを基準に、他の主要ボタンの横幅だけを同期します。
+   実寸比率はJavaScriptが基準ボタンから取得し、各ボタンの高さは既存CSSを維持します。 */
+.home-topbar .new-record-top-button,
+.home-header-actions .records-open-button,
+.home-header-actions .data-management-open-button,
+.home-topbar .settings-button {
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+
+/* 画面幅が中程度のときはタイトル行と操作ボタン行を分け、主ボタンの幅変更でタイトル領域が押しつぶされないようにします。 */
+@media (min-width: 521px) and (max-width: 850px) {
+  .home-topbar {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+  .home-topbar .brand {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+  .home-topbar .home-header-actions {
+    flex: 1 1 100%;
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+
+
+/* ホーム主要ボタンの文字サイズをボタン寸法に合わせて調整
+   設定ボタンは従来サイズを維持し、比率同期の対象からも除外します。 */
+.home-topbar .brand-title-row .new-record-top-button > span:last-child {
+  font-size: clamp(1rem, 1.2vw, 1.12rem) !important;
+  line-height: 1.1;
+  font-weight: 850;
+}
+.home-topbar .brand-title-row .new-record-top-button > span:first-child {
+  font-size: clamp(1.2rem, 1.45vw, 1.4rem);
+  line-height: 1;
+}
+.home-header-actions .records-open-button > span:last-child,
+.home-header-actions .stats-open-button > span:last-child,
+.home-header-actions .data-management-open-button > span:last-child {
+  font-size: clamp(.82rem, .92vw, .9rem) !important;
+  line-height: 1.12;
+  font-weight: 750;
+}
+.home-header-actions .records-open-button > span:first-child,
+.home-header-actions .stats-open-button > span:first-child,
+.home-header-actions .data-management-open-button > span:first-child {
+  font-size: 1.12em;
+  line-height: 1;
+}
+
+
+/* 追加調整：新規作成の文字を可能な範囲で拡大し、最小幅でも全ボタンを同じ行に配置 */
+.home-topbar .brand-title-row .new-record-top-button > span:last-child {
+  font-size: clamp(1.25rem, 1.65vw, 1.38rem) !important;
+  line-height: 1.05;
+  font-weight: 900;
+  letter-spacing: -0.025em;
+}
+.home-topbar .brand-title-row .new-record-top-button > span:first-child {
+  font-size: clamp(1.42rem, 1.8vw, 1.58rem);
+  line-height: 1;
+}
+.home-topbar .new-record-top-button {
+  gap: 4px;
+  padding-inline: 7px;
+}
+
+/* 最小幅では、タイトルを上段、5つの操作ボタンを下段の同じ行にまとめる */
+@media (max-width: 520px) {
+  .home-topbar {
+    display: grid;
+    grid-template-columns: 36px minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    align-items: center;
+    justify-content: stretch;
+    column-gap: 7px;
+    row-gap: 6px;
+    flex-wrap: initial;
+  }
+
+  .home-topbar .brand {
+    display: contents;
+  }
+
+  .home-topbar .brand-mark {
+    grid-column: 1;
+    grid-row: 1;
+    width: 32px;
+    height: 32px;
+    align-self: center;
+    border-radius: 10px;
+  }
+
+  .home-topbar .brand-copy {
+    grid-column: 2;
+    grid-row: 1;
+    width: 100%;
+    min-width: 0;
+    align-self: center;
+    display: block;
+  }
+
+  .home-topbar .brand-title-row {
+    min-width: 0;
+    display: block;
+    white-space: nowrap;
+  }
+
+  .home-topbar .brand-title-row h1 {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 1.02rem;
+  }
+
+  .home-topbar .brand-subtitle {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: .58rem;
+    margin-top: 2px;
+  }
+
+  .home-topbar .new-record-top-button {
+    grid-column: 1;
+    grid-row: 2;
+    justify-self: start;
+    align-self: center;
+    width: 36px;
+    min-width: 36px;
+    height: 36px;
+    min-height: 36px;
+    padding: 7px;
+    gap: 0;
+  }
+
+  .home-topbar .new-record-top-button > span:last-child {
+    display: none;
+  }
+
+  .home-topbar .new-record-top-button > span:first-child {
+    font-size: 1.2rem;
+  }
+
+  .home-topbar .home-header-actions {
+    grid-column: 2;
+    grid-row: 2;
+    width: 100%;
+    min-width: 0;
+    display: flex;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    align-items: center;
+    gap: 4px;
+    margin: 0;
+  }
+
+  .home-topbar .home-header-actions > button {
+    width: 34px;
+    min-width: 34px;
+    max-width: 34px;
+    height: 34px;
+    min-height: 34px;
+    padding: 5px;
+    flex: 0 0 34px;
+    justify-content: center;
+    gap: 0;
+  }
+
+  .home-topbar .home-header-actions > button > span:last-child {
+    display: none;
+  }
+
+  .home-topbar .home-header-actions > button > span:first-child {
+    margin: 0;
+  }
+}
+
+/* ヘッダー最終調整：タイトルと全操作ボタンを常に同じ1行へ配置。説明文は省略。 */
+.home-topbar {
+  display: flex !important;
+  flex-flow: row nowrap !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: clamp(4px, .7vw, 10px) !important;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.home-topbar .brand {
+  display: flex !important;
+  flex: 1 1 auto !important;
+  align-items: center !important;
+  gap: 8px !important;
+  width: auto !important;
+  min-width: 0 !important;
+}
+.home-topbar .brand-mark {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  align-self: center;
+}
+.home-topbar .brand-copy {
+  display: block !important;
+  flex: 1 1 auto !important;
+  align-self: center !important;
+  min-width: 0 !important;
+  width: auto !important;
+}
+.home-topbar .brand-title-row {
+  display: block !important;
+  min-width: 0 !important;
+  white-space: nowrap;
+}
+.home-topbar .brand-title-row h1 {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: clamp(.78rem, 1.6vw, 1.35rem);
+  line-height: 1.15;
+}
+.home-topbar .brand-subtitle {
+  display: none !important;
+}
+.home-topbar .home-header-actions {
+  display: flex !important;
+  flex: 0 0 auto !important;
+  flex-flow: row nowrap !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  gap: clamp(3px, .45vw, 6px) !important;
+  width: auto !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+}
+.home-topbar .home-header-actions > button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.home-topbar .home-header-actions .new-record-top-button {
+  height: 48px;
+  min-height: 48px;
+  align-self: center;
+  padding: 0 12px;
+  gap: 5px;
+  border-radius: 11px;
+  font-size: clamp(1rem, 1.35vw, 1.2rem);
+}
+.home-topbar .home-header-actions .new-record-top-button > span:last-child {
+  display: inline !important;
+  font-size: clamp(1rem, 1.35vw, 1.2rem) !important;
+  line-height: 1.05;
+  font-weight: 900;
+  letter-spacing: -.02em;
+}
+.home-topbar .home-header-actions .new-record-top-button > span:first-child {
+  display: inline-block;
+  font-size: clamp(1.25rem, 1.55vw, 1.45rem);
+  line-height: 1;
+}
+
+/* 画面が狭い場合は各ボタンをアイコン表示にし、タイトルを含めたヘッダー全体を1行に維持 */
+@media (max-width: 720px) {
+  .home-topbar .home-header-actions > button {
+    width: 34px !important;
+    min-width: 34px !important;
+    max-width: 34px !important;
+    height: 34px !important;
+    min-height: 34px !important;
+    padding: 5px !important;
+    justify-content: center !important;
+    gap: 0 !important;
+  }
+  .home-topbar .home-header-actions > button > span:last-child {
+    display: none !important;
+  }
+  .home-topbar .home-header-actions > button > span:first-child {
+    display: inline-block;
+    margin: 0 !important;
+    font-size: 1.15rem;
+    line-height: 1;
+  }
+  .home-topbar .home-header-actions .new-record-top-button > span:first-child {
+    font-size: 1.28rem;
+  }
+}
+@media (max-width: 520px) {
+  .home-topbar {
+    flex-wrap: nowrap !important;
+    gap: 4px !important;
+    padding-inline: 0;
+  }
+  .home-topbar .brand {
+    flex: 1 1 auto !important;
+    gap: 5px !important;
+  }
+  .home-topbar .brand-mark {
+    width: 29px;
+    height: 29px;
+    flex-basis: 29px;
+    border-radius: 8px;
+    font-size: 1.1rem;
+  }
+  .home-topbar .brand-title-row h1 {
+    font-size: clamp(.72rem, 3.5vw, .95rem);
+    letter-spacing: 0;
+  }
+  .home-topbar .home-header-actions {
+    flex: 0 0 auto !important;
+    width: auto !important;
+    gap: 3px !important;
+  }
+  .home-topbar .home-header-actions > button {
+    width: 31px !important;
+    min-width: 31px !important;
+    max-width: 31px !important;
+    height: 31px !important;
+    min-height: 31px !important;
+    flex: 0 0 31px !important;
+    padding: 4px !important;
+  }
+}
+@media (max-width: 360px) {
+  .home-topbar { gap: 3px !important; }
+  .home-topbar .brand { gap: 4px !important; }
+  .home-topbar .brand-mark {
+    width: 25px;
+    height: 25px;
+    flex-basis: 25px;
+    font-size: 1rem;
+  }
+  .home-topbar .brand-title-row h1 { font-size: .70rem; }
+  .home-topbar .home-header-actions { gap: 2px !important; }
+  .home-topbar .home-header-actions > button {
+    width: 27px !important;
+    min-width: 27px !important;
+    max-width: 27px !important;
+    height: 29px !important;
+    min-height: 29px !important;
+    flex-basis: 27px !important;
+    padding: 3px !important;
+  }
+  .home-topbar .home-header-actions > button > span:first-child { font-size: 1.02rem; }
+  .home-topbar .home-header-actions .new-record-top-button > span:first-child { font-size: 1.12rem; }
+}
+
+/* 狭い画面では新規作成もラベルを隠し、従来どおり「＋」だけを表示する。
+   既存のデスクトップ向けラベル表示指定より高い詳細度で上書きする。 */
+@media (max-width: 720px) {
+  .home-topbar .home-header-actions .new-record-top-button > span:last-child {
+    display: none !important;
+  }
+  .home-topbar .home-header-actions .new-record-top-button > span:first-child {
+    display: inline-block !important;
+  }
+}
+
+
+/* 新規作成ボタンを「提出物チェック」の直後へ配置する。
+   右側の操作ボタン群とは分け、タイトルと同じ行で並べます。 */
+.home-topbar .brand-title-row {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-start;
+  gap: clamp(4px, .55vw, 8px) !important;
+  min-width: 0 !important;
+  white-space: nowrap;
+}
+.home-topbar .brand-title-row h1 {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.home-topbar .brand-title-row .new-record-top-button {
+  position: static !important;
+  display: inline-flex !important;
+  flex: 0 0 auto !important;
+  align-self: center !important;
+  width: auto !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  height: 48px;
+  min-height: 48px;
+  padding: 0 12px;
+  gap: 5px;
+  border-radius: 11px;
+  font-size: clamp(1rem, 1.35vw, 1.2rem);
+}
+.home-topbar .brand-title-row .new-record-top-button > span:last-child {
+  display: inline !important;
+  font-size: clamp(1rem, 1.35vw, 1.2rem) !important;
+  line-height: 1.05;
+  font-weight: 900;
+}
+.home-topbar .brand-title-row .new-record-top-button > span:first-child {
+  display: inline-block;
+  font-size: clamp(1.25rem, 1.55vw, 1.45rem);
+  line-height: 1;
+}
+
+/* 狭い画面ではタイトルのすぐ右に「＋」だけを表示します。 */
+@media (max-width: 720px) {
+  .home-topbar .brand-title-row {
+    gap: 4px !important;
+  }
+  .home-topbar .brand-title-row .new-record-top-button {
+    flex: 0 0 34px !important;
+    width: 34px !important;
+    min-width: 34px !important;
+    max-width: 34px !important;
+    height: 34px !important;
+    min-height: 34px !important;
+    padding: 5px !important;
+    gap: 0 !important;
+    justify-content: center !important;
+  }
+  .home-topbar .brand-title-row .new-record-top-button > span:last-child {
+    display: none !important;
+  }
+  .home-topbar .brand-title-row .new-record-top-button > span:first-child {
+    display: inline-block !important;
+    font-size: 1.28rem !important;
+  }
+}
+@media (max-width: 520px) {
+  .home-topbar .brand-title-row .new-record-top-button {
+    flex-basis: 31px !important;
+    width: 31px !important;
+    min-width: 31px !important;
+    max-width: 31px !important;
+    height: 31px !important;
+    min-height: 31px !important;
+    padding: 4px !important;
+  }
+}
+@media (max-width: 360px) {
+  .home-topbar .brand-title-row .new-record-top-button {
+    flex-basis: 27px !important;
+    width: 27px !important;
+    min-width: 27px !important;
+    max-width: 27px !important;
+    height: 29px !important;
+    min-height: 29px !important;
+    padding: 3px !important;
+  }
+  .home-topbar .brand-title-row .new-record-top-button > span:first-child {
+    font-size: 1.12rem !important;
   }
 }
