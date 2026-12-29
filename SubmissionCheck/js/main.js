@@ -4991,11 +4991,50 @@ toggleCheckEditorDetailsButton.addEventListener("click", () => {
   setCheckEditorDetailsExpanded(willOpen);
 });
 
+// トップ画面の主要ボタンは「提出率集計」ボタンの実際の縦横比を基準に統一します。
+// 各ボタンの高さはCSS側の既存値を維持し、幅だけを比率から計算します。
+function syncHomeActionButtonRatios() {
+  const referenceButton = document.getElementById("openStatisticsButton");
+  if (!referenceButton) return;
+
+  const referenceRect = referenceButton.getBoundingClientRect();
+  if (referenceRect.width <= 0 || referenceRect.height <= 0) return;
+
+  const ratio = referenceRect.width / referenceRect.height;
+  // 新規作成ボタンはタイトル横に配置するため、右側の操作ボタン幅同期から除外します。
+  const targetButtons = [
+    document.getElementById("openRecordsButton"),
+    document.getElementById("openDataManagementButton")
+  ].filter(Boolean);
+
+  targetButtons.forEach((button) => {
+    const buttonHeight = button.getBoundingClientRect().height;
+    if (buttonHeight <= 0) return;
+    const targetWidth = Math.round(buttonHeight * ratio * 100) / 100;
+    button.style.width = `${targetWidth}px`;
+    button.style.minWidth = `${targetWidth}px`;
+    button.style.flex = "0 0 auto";
+  });
+}
+
 setVoiceUi(false);
 window.addEventListener("resize", () => {
   hideTagsThatDoNotFit(recentList);
   requestAnimationFrame(fitRecentRecordListToAvailableHeight);
+  requestAnimationFrame(syncHomeActionButtonRatios);
 });
+// レイアウト確定後に一度適用し、基準ボタンのサイズが変わった場合も追従します。
+requestAnimationFrame(syncHomeActionButtonRatios);
+if ("ResizeObserver" in window) {
+  const homeActionRatioObserver = new ResizeObserver(() => {
+    requestAnimationFrame(syncHomeActionButtonRatios);
+  });
+  const ratioReference = document.getElementById("openStatisticsButton");
+  if (ratioReference) homeActionRatioObserver.observe(ratioReference);
+}
+if (document.fonts?.ready) {
+  document.fonts.ready.then(() => requestAnimationFrame(syncHomeActionButtonRatios));
+}
 soundEnabledInput.checked = soundEnabled;
 soundVolumeInput.value = String(soundVolume);
 updateSoundControls();
